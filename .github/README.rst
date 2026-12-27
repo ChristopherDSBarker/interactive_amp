@@ -1,7 +1,7 @@
-Forum Up | updated_restored
+Forum Up | Campus and forum
 ===========================
 
-Walk the isometric PLU campus, join local discussions from chat, or visit the forum independently. The root Markdown file describes the earlier prototype on main.
+Walk the isometric PLU campus, join local discussions from chat, or visit the forum independently. The earlier walking map is maintained separately on main.
 
 Start on your computer
 ----------------------
