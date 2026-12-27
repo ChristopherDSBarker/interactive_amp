@@ -11,6 +11,24 @@ export const creatureStats = {
   'boss-4': [108, 21],
   'boss-5': [114, 22],
 }
+// Lock the encounter at first contact so a level-up or another viewer
+// cannot refill a shared creature's health. The first three levels stay gentle.
+export function encounterStats(kind, xp) {
+  const tier = Math.min(10, Math.floor(xp / 300))
+  const [baseHp, baseHit] = creatureStats[kind]
+  const max = Math.round(baseHp * (1 + tier * 0.18))
+  const damage = baseHit + tier + Math.round(baseHit * tier * 0.04)
+  return { tier, max, hp: max, damage, interval: 1800 - 45 * tier }
+}
+
+export function enemySwing(mob, count) {
+  const heavy = count % 3 === 2
+  return {
+    heavy,
+    damage: heavy ? Math.ceil(mob.damage * 1.6) : mob.damage,
+    duration: mob.interval + (heavy ? 450 : 0),
+  }
+}
 const tactics = { rush: [19, 0, 0], balance: [13, 4, 0], recover: [6, 8, 9] }
 // Store the time each resource will be full. Reading the party on another
 // screen never advances regeneration or causes a database write.
@@ -100,16 +118,30 @@ export function strike(player, monster, now, allyInRange) {
   player.event =
     (combo ? 'Partner combo' : 'Strike') + ' · ' + damage + ' damage'
 }
-export function incomingHit(player, kind, protection, allyInRange) {
+export function incomingHit(
+  player,
+  damageBeforeGuard,
+  protection,
+  allyInRange,
+) {
   const guard = tactics[player.tactic][1]
-  const damage = protection ? 0 : Math.max(0, creatureStats[kind][1] - guard)
-  player.hp = Math.max(0, player.hp - damage)
+  const damage = protection ? 0 : Math.max(0, damageBeforeGuard - guard)
   // A partner inside the attack radius takes half damage. Protection covers both.
   if (allyInRange)
     player.partner.hp = Math.max(0, player.partner.hp - Math.ceil(damage / 2))
-  player.event = protection
-    ? (protection === 'dodge' ? 'Dodged' : 'Blocked') + ' · No damage'
-    : 'Enemy hit · −' + damage + ' HP'
+  // The last standing companion can intercept lethal damage. Keep the
+  // hero at one HP until the remaining party health is exhausted.
+  const intercepted = Math.min(
+    player.partner.hp,
+    Math.max(0, damage - player.hp + 1),
+  )
+  player.partner.hp -= intercepted
+  player.hp = Math.max(0, player.hp - damage + intercepted)
+  player.event = intercepted
+    ? 'Mop Tamer intercepted ' + intercepted + ' damage'
+    : protection
+      ? (protection === 'dodge' ? 'Dodged' : 'Blocked') + ' · No damage'
+      : 'Enemy hit · −' + damage + ' HP'
   if (!player.hp) {
     player.status = 'down'
     player.event = 'Recover to keep exploring. Your XP is saved.'
@@ -121,7 +153,7 @@ export function reward(player, kind) {
   // Each recent contributor earns salvage, including players on older saves.
   player.scrap = (player.scrap || 0) + (kind.startsWith('boss-') ? 3 : 1)
   if (player.hp > 0) player.hp = Math.min(100, player.hp + 18)
-  if (player.partner)
+  if (player.hp > 0 && player.partner)
     player.partner.hp = Math.min(pools.partner.maxHp, player.partner.hp + 18)
   player.knowledge[kind] = (player.knowledge[kind] || 0) + 1
   if (player.hp > 0) player.event = 'Enemy defeated · +' + bonus + ' XP'

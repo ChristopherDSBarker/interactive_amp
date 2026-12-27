@@ -28,7 +28,9 @@ First session
 2. Press B for the forum or find the open book in Red Square. Choose a community, post a topic, reply and refresh. Interest boards stay separate from campus chat.
 3. Jump with Space. Select a creature or press F to attack. Set keys 1–3 in Team under Campus hotkeys. Check the two party members' health, mana and stamina.
 4. Toggle Auto in the manager. The campus runs combat in real time. It must stay connected. Watch for matching movement and experience across views. Browser suspension and network delays can interrupt playback.
-5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, Recover returns the party to Haven Chapel, a fictional sanctuary in the music-center scene.
+5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, select Recover at Ness Family Chapel to return to the third-floor game scene in the Karen Hille Phillips Center on Red Square. The layout is illustrative.
+
+In solo play, nearby creatures can chase you after you leave spawn. Move away to disengage or use Defend or Dodge before impact. Every third attack is heavier and gives you more warning. Enemy strength increases every three player levels up to level 31 and stays fixed for the encounter. Shared encounters require deliberate engagement.
 
 Link a phone
 ------------

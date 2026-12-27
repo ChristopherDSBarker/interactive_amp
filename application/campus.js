@@ -291,6 +291,8 @@ function drawLandmarks() {
   for (const { place, center, label } of landmarks) {
     const [x, y] = screen(center)
     if (x < -90 || x > width + 90 || y < 0 || y > height + 120) continue
+    // Keep the book accessible by B without covering a party in melee.
+    if ((encounter || character?.status === 'down') && distance(center, player) < 16) continue
     const size = Math.min(1.45, scale / 5)
 
     ctx.save()
@@ -840,6 +842,36 @@ function closestMonster() {
     nearest(population.homes)
   )
 }
+// A solo patrol may approach after the player leaves the arrival point.
+// Shared monsters keep one server anchor, never a different chase per browser.
+let pursuit = null, walked = 0, safeUntil = 0
+function advancePursuit(dt, time) {
+  if (!character?.ownsScreen || character.status !== 'manual' || character.shared ||
+      encounter || chosen || tour || pendingDoor || document.hidden ||
+      walked < (grid ? 3 : 6) || time < safeUntil ||
+      (grid && chapelSheet(selected, sheet)) || $('input:focus, textarea:focus, dialog[open]')) {
+    pursuit = null
+    return
+  }
+  const m = pursuit?.monster || population?.near(player, grid ? 16 : 32)
+    .filter(m => available(m))
+    .sort((a,b) => distance(player,a.home)-distance(player,b.home))[0]
+  if (!available(m) || character.anchors?.[monsterKey(m)]) {
+    pursuit = null
+    return
+  }
+  const reach = hitbox(m.kind, !!grid).reach
+  const origin = pursuit?.point || patrolPoint(m, Date.now())
+  const gap = distance(origin,player)
+  if (gap > reach * (pursuit ? 3.5 : 2.4) || distance(player,m.home) > 4*reach ||
+      !clearSegment(origin,player,open)) {
+    pursuit = null
+    return
+  }
+  const step = Math.min(Math.max(0,gap-reach*0.88),dt*reach*1.15)
+  const point = origin.map((v,i)=>v+(player[i]-v)*step/(gap||1))
+  pursuit = {monster:m,point,ready:distance(point,player)<=reach && !pressed.size && !route.length}
+}
 function targetMonster() {
   if (
     encounter?.monster &&
@@ -847,17 +879,28 @@ function targetMonster() {
     available(encounter.monster)
   )
     return encounter.monster
-  return available(chosen) ? chosen : closestMonster()
+  return available(chosen) ? chosen : pursuit?.monster || closestMonster()
 }
 function patrolPoint(m, time) {
   return (
     character?.anchors?.[monsterKey(m)] ||
+    (pursuit?.monster === m && pursuit.point) ||
     (reducedMotion.matches ? m.home : position(m, time))
   )
 }
 function beginEncounter(targetId) {
   const monster = population?.homes.find((m) => monsterKey(m) === targetId)
   if (!monster) return
+  if (character.ambush) {
+    const point = patrolPoint(monster, Date.now())
+    if (pressed.size || route.length || !clearSegment(point, player, open) ||
+        !touchesTarget(player,point,monster.kind,!!grid)) return
+    encounter = {targetId, variant:monster.kind, monster, point, step:[...player], path:route, layer:grid, arrived:true}
+    pursuit = null
+    facing = screen(point)[0] >= screen(player)[0] ? 1 : -1
+    redraw()
+    return
+  }
   clearInput()
   stopGuide()
   pendingDoor = null
@@ -1019,6 +1062,8 @@ function inReach() {
 }
 function leaveEncounter() {
   if (!encounter) return
+  safeUntil = performance.now()+3500
+  pursuit = null
   if (encounter.path === route) route = []
   if (companion?.flank) {
     const c = companion
@@ -1052,6 +1097,21 @@ function drawOpponent() {
   ctx.beginPath()
   ctx.ellipse(0, 0, boss ? 26 : 21, 8, 0, 0, 2 * Math.PI)
   ctx.stroke()
+  // Wind up in the actual attack direction. Visual motion never changes collision.
+  const remaining = character.incoming
+  if (remaining != null && remaining < 650 && !character.protection) {
+    const progress = 1 - remaining/650
+    const [px,py] = screen(player)
+    ctx.strokeStyle = character.swing?.heavy ? '#ab1438' : '#f9a133'
+    ctx.lineWidth = character.swing?.heavy ? 5 : 3
+    ctx.beginPath()
+    ctx.arc(0,0,23,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
+    ctx.stroke()
+    if (!reducedMotion.matches) {
+      const lunge = progress < .6 ? -progress*.18 : (progress-.6)*1.35
+      ctx.translate((px-x)*lunge,(py-y)*lunge)
+    }
+  }
   ctx.translate(side * recoil * 8, -recoil * 4)
   if (boss) drawBoss(kind, side, hit)
   else {
@@ -1067,7 +1127,7 @@ function drawOpponent() {
 let character, sendCharacter
 function perform(name, automatic = false) {
   const action = actions[name]
-  if (action.elapsed || $('dialog[open]:not(#characterPanel)')) return
+  if (character?.status === 'down' || action.elapsed || $('dialog[open]:not(#characterPanel)')) return
   if (name === 'attack' && !automatic) {
     if (!character || character.status !== 'manual') return
     sendCharacter('attack')
@@ -1082,6 +1142,8 @@ function perform(name, automatic = false) {
 for (const name of Object.keys(actions))
   $('#' + name).onclick = () => perform(name)
 function resetParty() {
+  pursuit = null
+  walked = 0
   encounter = chosen = null
   companion = null
   stride = 0
@@ -1307,7 +1369,12 @@ function updateCompanion(dt) {
 }
 function drawParty() {
   staffHits = []
-  const actors = [{ point: player, draw: () => playerIcon() }]
+  const actors = [{ point: player, draw: () => {
+    ctx.save()
+    if (character?.status === 'down') ctx.globalAlpha = .35
+    playerIcon()
+    ctx.restore()
+  } }]
   addWildlife(actors)
   if (encounter?.point && encounter.layer === grid && character)
     actors.push({ point: encounter.point, draw: drawOpponent })
@@ -1324,6 +1391,7 @@ function drawParty() {
         // Keep the player readable during a tight reversal.
         const separation = Math.hypot(x - px, (y - py) * 0.65)
         ctx.globalAlpha = Math.min(1, 0.22 + separation / 48)
+        if (character?.party?.[1]?.hp === 0) ctx.globalAlpha *= .35
         ellipse(0, 0, 11, 4, '#15333660')
         sprite(
           partner,
@@ -2092,9 +2160,15 @@ $('#routes').onclick = () => {
   redraw()
 }
 $('#areas').onchange = (e) => changeArea(e.target.selectedIndex)
+// PLU places Ness Family Chapel on floor three of the Phillips Center.
+// Sheet numbers follow the drawing set, not the floor numbering.
+const chapelBuilding = 407138644
+const chapelIndex = 3
+const chapelSheet = (place, item) =>
+  place.id === chapelBuilding && item === place.sheets[chapelIndex]
 function refreshCard() {
-  $('h1').textContent = grid && selected.id === 404537753 && sheet === selected.sheets[0]
-    ? 'Haven Chapel · Game sanctuary' : selected.name
+  $('h1').textContent = grid && chapelSheet(selected, sheet)
+    ? 'Ness Family Chapel · Floor 3' : selected.name
   $('#status').setAttribute('aria-live', 'polite')
   $('#angle').hidden = !grid
   $('#rotateLeft').hidden = !grid
@@ -2175,7 +2249,7 @@ function visit(place, gate = null) {
           ? 'Fitness center'
           : 'Gymnasium'
         : 'Plan'
-    select.add(new Option(prefix + ' · Sheet ' + s.page, i))
+    select.add(new Option(chapelSheet(place, s) ? 'Ness Family Chapel · Floor 3' : prefix + ' · Sheet ' + s.page, i))
   })
   refreshCard()
   redraw()
@@ -2832,6 +2906,11 @@ function advanceCampus(time) {
     (characterPanel.open && !tour && !encounter)
   )
     return
+  if (character?.status === 'down') {
+    if (time - lastPatrol > 80) {lastPatrol = time; redraw()}
+    return
+  }
+  advancePursuit(dt,time)
   const patrolDue = time - lastPatrol > (reducedMotion.matches ? 500 : 12)
   if (patrolDue) lastPatrol = time
   const acting = advanceActions(dt)
@@ -2914,6 +2993,7 @@ function advanceCampus(time) {
     sendCharacter('arrive')
   }
   const travel = distance(before, player)
+  if (!tour && !encounter) walked += travel
   const following = updateCompanion(dt)
   if (travel < 0.00001) {
     if (stride || following || acting || patrolDue) {
@@ -2945,7 +3025,7 @@ function search() {
   const query = $('#places input').value.toLowerCase().trim()
   const matches = places.filter(
     (p) =>
-      p.name.toLowerCase().includes(query) &&
+      (p.name.toLowerCase().includes(query) || (p.id === chapelBuilding && 'ness family chapel church eastvold'.includes(query))) &&
       (!filters[1].classList.contains('active') || p.sheets.length) &&
       (!filters[2].classList.contains('active') || !p.shape),
   )
@@ -2953,7 +3033,7 @@ function search() {
   for (const p of matches) {
     const button = document.createElement('button'),
       detail = document.createElement('span')
-    button.textContent = p.name
+    button.textContent = p.id === chapelBuilding ? p.name + ' · Ness Family Chapel' : p.name
     detail.textContent = p.sheets.length
       ? (p.shape ? '' : 'Plan only · ') +
         p.sheets.length +
@@ -2966,7 +3046,8 @@ function search() {
     button.onclick = () => {
       $('#places').close()
       visit(p)
-      if (!p.shape) enter()
+      if (p.id === chapelBuilding && /chapel|church|ness family/.test(query)) enter(chapelIndex)
+      else if (!p.shape) enter()
     }
     $('#results').append(button)
   }
@@ -4005,7 +4086,7 @@ function advanceGuide(dt) {
   for (const item of place.sheets)
     picker.add(
       new Option(
-        (campus.illustrative ? 'Example ' : 'Plan · Sheet ') + item.page,
+        chapelSheet(place, item) ? 'Ness Family Chapel · Floor 3' : (campus.illustrative ? 'Example ' : 'Plan · Sheet ') + item.page,
       ),
     )
   nearbyGate = null
@@ -4386,26 +4467,40 @@ sendCharacter = connectCharacter(
     publishCampus(next.ownsScreen ? next.navigation?.stream : null)
     if (window.frameElement?.id === 'pairedGame')
       window.frameElement.dataset.active = String(!!next.ownsScreen)
-    if (next.order?.command === 'walk') {
+    if (next.order?.command === 'walk' && next.status !== 'down') {
       leaveEncounter()
       controllerWalk(next.order.target)
     }
     if (next.order?.command === 'stopWalk') stopGuide()
     if (next.order?.command === 'chapel') {
-      // This refuge is fictional. Reuse a mapped interior and its normal exit.
+      // Keep the building's existing exit to Red Square.
       stopGuide()
       leaveEncounter()
       if (characterPanel.open) characterPanel.close()
-      const refuge = places.find(p => p.id === 404537753)
+      const refuge = places.find(p => p.id === chapelBuilding)
       visit(refuge, {place:refuge, door:primaryDoor(refuge)})
-      enter(0).then(() => {
-        if (selected === refuge && grid) guideMessage('Haven Chapel · Party restored. Press X to exit.', true)
+      enter(chapelIndex).then(() => {
+        if (selected === refuge && grid && chapelSheet(selected, sheet)) guideMessage('Ness Family Chapel · Party restored. Press X to exit.', true)
       })
     }
     const previous = character
     character = next
     const auto = next.status === 'playing'
     const over = next.status === 'down'
+    $('#jump').disabled = over
+    if (over && previous?.status !== 'down') {
+      clearInput()
+      stopGuide()
+      route = []
+      pendingDoor = pursuit = null
+      stride = 0
+      for (const name of Object.keys(actions)) {
+        actions[name].elapsed = 0
+        $('#'+name).classList.remove('active')
+      }
+    }
+    if (previous?.id === next.id && next.hp < previous.hp && !reducedMotion.matches)
+      $('#battle').animate([{backgroundColor:'#92213f'}, {backgroundColor:'#123832'}], {duration:320})
     // Finish the last strike against the old foe before routing to the next.
     const landed =
       previous?.id === next.id && next.hits > previous.hits && inReach()
@@ -4451,7 +4546,7 @@ sendCharacter = connectCharacter(
         ? ''
         : next.protection
           ? 'Protected'
-          : 'Hit in ' + (next.incoming / 1000).toFixed(1) + ' s'
+          : (next.swing?.heavy ? 'Heavy hit in ' : 'Hit in ') + (next.incoming / 1000).toFixed(1) + ' s'
     const showResult = over
     $('#battle').hidden = !showTarget && !showResult
     $('#battle').classList.toggle('result', showResult)
@@ -4464,9 +4559,9 @@ sendCharacter = connectCharacter(
       : 'Party'
     const enemy = showTarget ? foe(encounter) : null
     $('#opponent').textContent = showTarget
-      ? foes[enemy][0] + ' · ' + next.enemy + '/' + next.max + ' HP'
+      ? foes[enemy][0] + ' · R' + (1 + (next.tier || 0)) + ' · ' + next.enemy + '/' + next.max + ' HP'
       : over
-        ? 'Defeated · Recover at Haven Chapel'
+        ? 'Defeated · Recover at Ness Family Chapel'
         : ''
     const icon = $('#foeIcon')
     if (showTarget && icon.dataset.enemy !== enemy) {
@@ -4511,7 +4606,8 @@ sendCharacter = connectCharacter(
       screen: screenKey,
       pose: actions.attack.elapsed ? 'attack' : actions.jump.elapsed ? 'jump' :
         stride ? (running ? 'run' : 'walk') : 'idle',
-      ready: inReach() ? encounter.targetId : null,
+      threat: !!pursuit?.ready && !encounter && target === pursuit.monster,
+      ready: inReach() ? encounter.targetId : pursuit?.ready && target === pursuit.monster ? monsterKey(target) : null,
       session: session?.sessionId(),
       scene: sheet?.slug || 'campus',
       position: player,

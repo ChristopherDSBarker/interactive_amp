@@ -388,9 +388,7 @@ function PartyMember({ member }) {
           <progress aria-label={name + ' ' + label} value={value} max={max} />
         </div>
       ))}
-      {!member.hp && (
-        <strong>{id === 'partner' ? 'Resting until victory' : 'Down'}</strong>
-      )}
+      {!member.hp && <strong>Down</strong>}
     </article>
   )
 }
@@ -655,6 +653,16 @@ function App() {
                 {watch ? 'Hide live view' : 'Watch live'}
               </Button>
             </div>
+            {over && (
+              <Button
+                fullWidth
+                variant="contained"
+                disabled={!nav || nav.blocked}
+                onClick={() => send.current('revive')}
+              >
+                Recover at Ness Family Chapel
+              </Button>
+            )}
             <div className="monitor">
               <CampusCamera
                 key={(nav?.stream || 'offline') + watch}
@@ -674,7 +682,9 @@ function App() {
               {showTarget && (
                 <div className="resource enemyHealth">
                   <div>
-                    <b>{foes[enemy][0]}</b>
+                    <b>
+                      {foes[enemy][0]} · Rank {(r.tier ?? 0) + 1}
+                    </b>
                     <span>
                       {r.enemy}/{r.max} HP
                     </span>
@@ -692,29 +702,34 @@ function App() {
                 <>
                   {r.protection
                     ? 'Next hit protected'
-                    : 'Incoming hit · ' + (r.incoming / 1000).toFixed(1) + ' s'}
+                    : (r.swing?.heavy ? 'Heavy strike' : 'Incoming hit') +
+                      ' · ' +
+                      (r.incoming / 1000).toFixed(1) +
+                      ' s'}
                   <LinearProgress
                     aria-label="Enemy windup"
                     variant="determinate"
-                    value={100 - Math.min(100, r.incoming / 18)}
+                    value={
+                      100 -
+                      Math.min(
+                        100,
+                        (100 * r.incoming) / (r.swing?.duration || 1800),
+                      )
+                    }
                   />
                 </>
               )}
             </div>
             <div className="tactics">
-              <Button
-                variant="contained"
-                disabled={!nav || (!running && nav.blocked)}
-                onClick={() =>
-                  send.current(over ? 'revive' : running ? 'pause' : 'start')
-                }
-              >
-                {over
-                  ? 'Recover at Haven Chapel'
-                  : running
-                    ? 'Turn Auto off'
-                    : 'Turn Auto on'}
-              </Button>
+              {!over && (
+                <Button
+                  variant="contained"
+                  disabled={!nav || (!running && nav.blocked)}
+                  onClick={() => send.current(running ? 'pause' : 'start')}
+                >
+                  {running ? 'Turn Auto off' : 'Turn Auto on'}
+                </Button>
+              )}
               {!over && (
                 <Button
                   variant="outlined"
@@ -791,8 +806,10 @@ function App() {
               <p>
                 Mop Tamer spends 20 mana to heal the most injured member and 12
                 stamina per combo. In melee range, Mop Tamer takes half damage.
-                Victory restores up to 18 HP each. Mana and stamina refill over
-                time.
+                Mop Tamer can spend remaining HP to intercept a fatal blow.
+                Victory restores up to 18 HP each. Enemy rank rises every 3
+                levels up to rank 11. Every third hit is a heavy strike with a
+                longer warning. Mana and stamina refill over time.
               </p>
             </details>
             <div className="tactics">

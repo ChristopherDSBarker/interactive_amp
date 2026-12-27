@@ -8,7 +8,8 @@ import {
   strike,
   incomingHit,
   reward,
-  creatureStats,
+  encounterStats,
+  enemySwing,
 } from './combat.js'
 import { randomBytes, createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -124,12 +125,13 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       delete r.guardUntil
       delete r.healUntil
       if (screen) screen.order = { command: 'chapel' }
-      r.event = 'Party restored · Haven Chapel'
+      r.event = 'Party restored · Ness Family Chapel'
     }
     if (['rush', 'balance', 'recover'].includes(command)) r.tactic = command
     if (screen) {
       if (stop || travelling || screen.scope !== scope || screen.lock !== key) {
         screen.enemyAt = 0
+        screen.swings = 0
         screen.protection = null
         screen.attack = false
         screen.scope = scope
@@ -140,6 +142,19 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       if (command === 'attack' && r.status === 'manual' && !travelling && key)
         screen.attack = true
     }
+    const ambush =
+      campus &&
+      !stop &&
+      !screen.shared &&
+      state.threat === true &&
+      r.status === 'manual' &&
+      command !== 'revive' &&
+      touchesTarget(
+        screen.position,
+        screen.anchor,
+        screen.quarry || '',
+        screen.inside,
+      )
     let mob = targets.get(key)
     const wanting =
       !!screen &&
@@ -147,11 +162,11 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       !!screen.quarry &&
       !travelling &&
       r.hp > 0 &&
-      (screen.auto || screen.attack || !!screen.enemyAt)
+      (screen.auto || screen.attack || !!screen.enemyAt || ambush)
     if (wanting && !mob && screen.anchor) {
       mob = {
         kind: screen.quarry,
-        hp: creatureStats[screen.quarry][0],
+        ...encounterStats(screen.quarry, r.xp),
         lastSeen: now,
         anchor: screen.anchor,
         contributors: new Map(),
@@ -175,7 +190,10 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
     if (active) {
       mob.lastSeen = now
       if (close) {
-        if (!screen.enemyAt) screen.enemyAt = now + 1800
+        if (!screen.enemyAt) {
+          screen.swings = 0
+          screen.enemyAt = now + mob.interval
+        }
         if (
           ['dodge', 'defend'].includes(command) &&
           !(r.guardUntil > now) &&
@@ -201,9 +219,15 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
         // Only an in-range campus heartbeat can land damage. Extra phones
         // never advance either clock or accumulate hits while disconnected.
         if (campus && now >= screen.enemyAt) {
-          incomingHit(r, mob.kind, screen.protection, allyInRange)
+          incomingHit(
+            r,
+            enemySwing(mob, screen.swings).damage,
+            screen.protection,
+            allyInRange,
+          )
+          screen.swings++
           screen.protection = null
-          screen.enemyAt = now + 1800
+          screen.enemyAt = now + enemySwing(mob, screen.swings).duration
         }
         if (
           campus &&
@@ -265,7 +289,10 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       targetId: engaged ? key : null,
       variant: engaged ? mob.kind : null,
       enemy: engaged ? mob.hp : 0,
-      max: engaged ? creatureStats[mob.kind][0] : 1,
+      max: engaged ? mob.max : 1,
+      ambush: !!ambush && engaged,
+      tier: engaged ? mob.tier : null,
+      swing: engaged && close ? enemySwing(mob, screen.swings) : null,
       waitingForSpawn: !!screen && !key,
       engage: engaged && campus,
       approaching: engaged && !close,

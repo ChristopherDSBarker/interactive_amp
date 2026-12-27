@@ -227,3 +227,75 @@ for (const name of [
 console.log(
   'Shared targets, boss encounters, persistent XP, staff reachability and 99 frames passed.',
 )
+
+// Reproduce a high-level solo ambush with the normal damage clock. No edits
+// to health or damage after the initial character is created.
+const trialDb = new DatabaseSync(':memory:')
+const trial = createPatrols(trialDb)
+const hero = '9'.repeat(32)
+trialDb
+  .prepare('INSERT INTO characters VALUES(?,?)')
+  .run(
+    createHash('sha256').update(hero).digest('hex'),
+    JSON.stringify({ xp: 8600, hp: 100 }),
+  )
+const arena = {
+  owner: hero,
+  monsterId: 'campus-10',
+  quarry: 'moss',
+  ready: 'campus-10',
+  anchor: [0, 0],
+  ally: [-3, 0],
+  position: [20, 0],
+}
+const tick = (time, command, extra = {}) =>
+  trial(
+    {
+      id: hero,
+      command,
+      screenFor: () => arena,
+      state: { screen: hero, ...extra },
+    },
+    time,
+  )
+assert.equal(tick(0, null, { threat: true }).targetId, null)
+arena.position = [4, 0]
+arena.shared = true
+assert.equal(tick(1, null, { threat: true }).targetId, null)
+arena.shared = false
+const contact = tick(2, null, { threat: true })
+assert.equal(contact.max, 101)
+assert.equal(contact.tier, 10)
+assert.equal(contact.incoming, 1350)
+assert.equal(contact.hits, 0)
+assert.equal(tick(200, 'defend').protection, 'defend')
+assert.equal(tick(1352).hp, 100)
+assert.equal(tick(2702).hp, 83)
+assert.equal(tick(2702).swing.heavy, true)
+assert.equal(tick(4501).hp, 83)
+assert.equal(tick(4502).hp, 53)
+assert.equal(tick(4503, null, { interrupted: true }).targetId, null)
+assert.equal(tick(8500).hp, 53)
+let fight = tick(9000, null, { threat: true })
+let clock = 9000
+for (let i = 0; i < 12 && fight.status !== 'down'; i++) {
+  clock += fight.incoming
+  fight = tick(clock)
+}
+assert.equal(fight.status, 'down')
+assert.deepEqual(
+  fight.party.map((m) => m.hp),
+  [0, 0],
+)
+assert.equal(tick(clock + 200, 'start').status, 'down')
+const recovery = tick(clock + 300, 'revive')
+assert.deepEqual(
+  recovery.party.map((m) => m.hp),
+  [100, 80],
+)
+assert.equal(recovery.xp, 8600)
+assert.equal(arena.order.command, 'chapel')
+trialDb.close()
+console.log(
+  'Scaling, ambush, escape, heavy attacks, party defeat and chapel recovery passed.',
+)
