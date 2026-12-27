@@ -74,7 +74,15 @@ if (process.argv.includes('--live')) {
     places.map(({ id, name }) => ({ id, name })),
   )
   assert.equal(new Set(boards.map((b) => b.id)).size, boards.length)
-  for (const name of ['Education', 'Coders', 'Photography', 'Dating']) {
+  for (const name of [
+    'Education',
+    'Coders',
+    'Photography',
+    'Dating',
+    'Hangout',
+    'PUG (Pick Up Group)',
+    'Things to do',
+  ]) {
     const board = boards.find((b) => b.name === name)
     assert(board?.id < 0)
     const response = await fetch(site + '/chat?room=' + board.id, {

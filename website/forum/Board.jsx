@@ -101,11 +101,12 @@ function Badge({ place }) {
       aria-hidden="true"
       style={{ background: tones[Math.abs(place.id) % tones.length] }}
     >
-      {place.name
-        .split(' ')
-        .slice(0, 2)
-        .map((word) => word[0])
-        .join('')}
+      {place.badge ||
+        place.name
+          .split(' ')
+          .slice(0, 2)
+          .map((word) => word[0])
+          .join('')}
     </span>
   )
 }
@@ -153,6 +154,15 @@ function boardGroup(name) {
     return 'Campus services'
   return 'Campus life'
 }
+function boardSearchText(place) {
+  return [
+    place.name,
+    place.alias,
+    place.group || 'School · ' + boardGroup(place.name),
+  ]
+    .join(' ')
+    .toLowerCase()
+}
 function CommunityIndex({ places, posts, visit }) {
   const [term, setTerm] = useState('')
   const [activeOnly, setActiveOnly] = useState(false)
@@ -166,13 +176,7 @@ function CommunityIndex({ places, posts, visit }) {
     const group = place.group || 'School · ' + boardGroup(place.name)
     const topics = threads.get(place.id) || []
     if (activeOnly && !topics.length) continue
-    if (
-      ![place.name, place.alias, group]
-        .join(' ')
-        .toLowerCase()
-        .includes(term.toLowerCase().trim())
-    )
-      continue
+    if (!boardSearchText(place).includes(term.toLowerCase().trim())) continue
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group).push({ place, topics })
   }
@@ -289,10 +293,15 @@ function Board({ places, dark, toggleTheme }) {
   useEffect(() => {
     if (!embedded || (topic && !thread)) return
     window.parent.postMessage(
-      { type: 'board-location', section, topic: thread?.id || null },
+      {
+        type: 'board-location',
+        section,
+        boardName: place?.name,
+        topic: thread?.id || null,
+      },
       gameOrigin,
     )
-  }, [section, topic, thread?.id])
+  }, [section, topic, thread?.id, place?.name])
   function closeThread() {
     setTopic('')
     const feed = originFeed || section
@@ -347,6 +356,7 @@ function Board({ places, dark, toggleTheme }) {
     )
   else if (sort === 'Best')
     sorted.sort((a, b) => rank(b) - rank(a) || b.created - a.created)
+  const social = places.filter((p) => p.group === 'Social')
   const games = places.filter((p) => p.group === 'Games')
   const school = places.filter((p) => !p.group)
   const defaultBoard =
@@ -439,6 +449,7 @@ function Board({ places, dark, toggleTheme }) {
       setDraft(null)
       setMenu(false)
       setDirectory(false)
+      setUnanswered(false)
       setQuery('')
     }
     addEventListener('hashchange', change)
@@ -449,6 +460,7 @@ function Board({ places, dark, toggleTheme }) {
     setSection(String(next))
     history[embedded ? 'replaceState' : 'pushState'](null, '', '#' + next)
     setQuery('')
+    setUnanswered(false)
     setMenu(false)
     setDirectory(false)
     setTopic('')
@@ -489,6 +501,7 @@ function Board({ places, dark, toggleTheme }) {
         className={place === p ? 'selected community' : 'community'}
         onClick={() => navigate(p.id)}
         title={p.name}
+        aria-current={place === p ? 'page' : undefined}
       >
         <Badge place={p} />
         <span>{p.name}</span>
@@ -710,6 +723,7 @@ function Board({ places, dark, toggleTheme }) {
       </div>
       <div className="communities">
         <h3>Communities</h3>
+        {social.map(community)}
         <button
           className={section === 'school' ? 'selected' : ''}
           onClick={() => navigate('school')}
@@ -762,7 +776,7 @@ function Board({ places, dark, toggleTheme }) {
           <Icon name="search" />
           <input
             type="search"
-            placeholder="Search Forum Up"
+            placeholder="Search posts"
             aria-label="Search posts"
             value={query}
             onChange={(e) => {
@@ -824,6 +838,9 @@ function Board({ places, dark, toggleTheme }) {
                   <>
                     <button onClick={() => navigate('school')}>School</button>
                     <button onClick={() => navigate('games')}>Games</button>
+                    {section === 'home' || place?.group === 'Social'
+                      ? social.map(community)
+                      : null}
                     {places
                       .filter((p) => ['News', 'Fishing'].includes(p.name))
                       .map(community)}
@@ -833,6 +850,7 @@ function Board({ places, dark, toggleTheme }) {
                   </>
                 )}
               </div>
+              {place?.hint && <p className="socialHint">{place.hint}</p>}
               {place?.name === 'Mortvedt Library' && !query && (
                 <section className="studyBoard">
                   <div>
@@ -1013,6 +1031,13 @@ function Board({ places, dark, toggleTheme }) {
               <Autocomplete
                 disableClearable
                 options={places}
+                filterOptions={(options, { inputValue }) =>
+                  options.filter((p) =>
+                    boardSearchText(p).includes(
+                      inputValue.trim().toLowerCase(),
+                    ),
+                  )
+                }
                 groupBy={(p) => p.group || 'School'}
                 getOptionLabel={(p) => p.name}
                 value={draft.place}
@@ -1038,6 +1063,7 @@ function Board({ places, dark, toggleTheme }) {
                 multiline
                 rows={5}
                 label="Post body"
+                helperText={draft.place.hint}
                 placeholder={
                   draft.place.name === 'Mortvedt Library'
                     ? 'What would you like to review? Suggest a time and a public meeting spot.'

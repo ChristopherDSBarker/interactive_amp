@@ -17,7 +17,7 @@ Use Node.js 22.19 and npm. From the repository root run::
 The forum command starts Docker Compose. Without Docker, run ``node server.mjs`` in a separate terminal instead of ``npm run forum``. Stop Node with Control+C and the container with ``docker compose down``. Node may print an experimental SQLite warning. Never serve the repository root with a static file server.
 
 * **Game** — http://127.0.0.1:4181/ — open Play for the guided tour or Join session.
-* **Forum** — http://127.0.0.1:4180/ — browse 56 campus boards and 11 other communities.
+* **Forum** — http://127.0.0.1:4180/ — browse 56 campus boards and 14 other communities.
 * **Team manager** — http://127.0.0.1:4181/manager.html#demo — open the game first, then compare the live camera with the forum sprite.
 * **Profile** — http://127.0.0.1:4180/#profile — edit your browser-local page and check party progress.
 
@@ -25,7 +25,7 @@ First session
 -------------
 
 1. Move with WASD or arrows. Hold Shift to run. Press M for the map, C to follow and X to approach a door or exit. Q and E rotate an interior.
-2. Press B for the forum or find the open book in Red Square. Choose a community, post a topic, reply and refresh. Interest boards stay separate from campus chat.
+2. Press B for the forum or find the open book in Red Square. Choose a community, post a topic, reply and refresh. Social and interest boards stay separate from campus chat. Choose Hangout for casual plans, PUG (Pick Up Group) to find teammates, or Things to do for events. In All boards or Create, search for “LFG” to find PUG.
 3. Jump with Space. Select a creature or press F to attack. Set keys 1–3 in Team under Campus hotkeys. Check the two party members' health, mana and stamina.
 4. Toggle Auto in the manager. The campus runs combat in real time. It must stay connected. Watch for matching movement and experience across views. Browser suspension and network delays can interrupt playback.
 5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, select Recover at Ness Family Chapel to return to the third-floor game scene in the Karen Hille Phillips Center on Red Square. The layout is illustrative.

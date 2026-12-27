@@ -60,6 +60,29 @@ const keys = new Set(places.map((p) => p.id))
 // Campus IDs stay nonnegative. Interest boards have stable IDs and never
 // become travel destinations or leak into campus chat.
 const interests = [
+  {
+    id: -30,
+    group: 'Social',
+    name: 'Hangout',
+    alias: 'Meetups',
+    hint: 'Suggest a time, a public meeting spot and a plan for anyone who wants to join.',
+  },
+  {
+    id: -31,
+    group: 'Social',
+    name: 'PUG (Pick Up Group)',
+    badge: 'P',
+    alias: 'Pick-up group pickup group LFG looking for group',
+    hint: 'Share the game or activity, start time, open spots and roles you need.',
+  },
+  {
+    id: -32,
+    group: 'Social',
+    name: 'Things to do',
+    badge: 'TD',
+    alias: 'Events activities',
+    hint: 'Share an event, date, public location and any cost to attend.',
+  },
   { id: -10, group: 'Games', name: 'Fortnite' },
   { id: -11, group: 'Games', name: 'Valorant' },
   { id: -12, group: 'Games', name: 'World of Warcraft', alias: 'WoW' },

@@ -106,7 +106,9 @@ async function chat(
   if (code === 200) return JSON.parse(result)
 }
 const count = () => memory.prepare('SELECT count(*) AS n FROM posts').get().n
-const communityIds = [-10, -11, -12, -20, -21, -22, -23, -24, -25, -26, -27]
+const communityIds = [
+  -10, -11, -12, -20, -21, -22, -23, -24, -25, -26, -27, -30, -31, -32,
+]
 for (const place of communityIds) {
   const thread = await post({
     place,
@@ -116,6 +118,15 @@ for (const place of communityIds) {
   assert.equal(
     (await post({ place, body: 'Reply', parent: thread.id })).parent,
     thread.id,
+  )
+  assert.equal(thread.place, place)
+  await post(
+    {
+      place: place === -30 ? -31 : -30,
+      body: 'Wrong community',
+      parent: thread.id,
+    },
+    400,
   )
   await post({ place: 1, body: 'Wrong school', parent: thread.id }, 400)
   await chat(place, 'Not a place', 400)

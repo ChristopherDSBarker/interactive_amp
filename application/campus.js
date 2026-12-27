@@ -3173,10 +3173,13 @@ addEventListener('message', (event) => {
   )
     return
   if (event.data?.type === 'board-location') {
-    const { section, topic } = event.data
+    const { section, topic, boardName } = event.data
+    // The trusted forum frame owns the non-campus board catalog.
+    const forumBoard = typeof section === 'string' && /^-[1-9]\d{0,8}$/.test(section) &&
+      typeof boardName === 'string' && boardName.length > 0 && boardName.length <= 100
     if (
       !['home', 'popular', 'saved', 'profile', 'school', 'games'].includes(section) &&
-      !/^-(10|11|12|20|21|22|23)$/.test(section) &&
+      !forumBoard &&
       !places.some((p) => String(p.id) === section)
     )
       return
@@ -3184,6 +3187,7 @@ addEventListener('message', (event) => {
     const community = places.find((p) => String(p.id) === section)
     $('#discussion h2').textContent =
       community?.name ||
+      (forumBoard && boardName) ||
       { home: 'Campus forum', saved: 'Saved posts', popular: 'Popular posts', profile: 'My profile', school: 'School', games: 'Games' }[
         section
       ] || 'Community'
