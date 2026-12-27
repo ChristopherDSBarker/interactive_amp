@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Forum Up · Explore PLU</title>
+    <link rel="stylesheet" href="campus.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="35" height="37" viewBox="0 0 40 40">
+          <path fill="#164738" d="M2 11 20 2l18 9v16L20 37 2 27Z" />
+          <path fill="#ffd05e" d="m8 12 12-6 12 6-12 6Z" />
+          <path fill="white" d="m8 16 10 5v10L8 25Zm14 5 10-5v5l-10 5Z" /></svg
+        >Forum Up
+      </div>
+      <span class="school">Pacific Lutheran University</span>
+      <nav>
+        <button id="playMenu">Play <span id="peerCount">Solo</span></button>
+        <button id="mapButton" aria-keyshortcuts="M" title="Campus map (M)">
+          Map <kbd>M</kbd>
+        </button>
+        <button id="directory"><span>☷</span> Places</button
+        ><button id="forum">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M3 4h18v13H9l-6 4Z M7 9h10M7 13h6" />
+          </svg>
+          Forum
+        </button>
+      </nav>
+    </header>
+    <main>
+      <canvas
+        aria-label="PLU isometric map. Use Places for keyboard access to destinations."
+      ></canvas>
+      <div class="actions">
+        <button id="overview">⌖　Full campus</button
+        ><button id="angle" hidden>Top view</button>
+        <button id="rotate" hidden title="Rotate camera (R)">↻ Rotate</button>
+        <button id="routes" hidden aria-pressed="false">Paths</button>
+      </div>
+      <button id="resumeTrip" hidden></button>
+      <div id="guide" hidden>
+        <div>
+          <small id="guideName">ROWAN · CAMPUS GUIDE</small>
+          <p id="guideLine"></p>
+        </div>
+        <button id="stopGuide">Stop</button>
+      </div>
+      <div class="zoom">
+        <button id="plus" aria-label="Zoom in">+</button
+        ><button id="minus" aria-label="Zoom out">−</button
+        ><button id="follow" aria-label="Find my player">◎</button>
+        <button
+          id="padToggle"
+          aria-label="Movement buttons"
+          aria-controls="walkPad"
+          aria-pressed="false"
+          title="Movement buttons"
+        >
+          ✥
+        </button>
+      </div>
+      <div id="walkPad" role="group" aria-label="Hold to walk" hidden>
+        <button data-key="w" aria-label="Walk up">↑</button>
+        <button data-key="a" aria-label="Walk left">←</button>
+        <button data-key="s" aria-label="Walk down">↓</button>
+        <button data-key="d" aria-label="Walk right">→</button>
+      </div>
+      <div id="location">
+        <div>
+          <small id="status">PLU CAMPUS</small>
+          <h1>Red Square</h1>
+          <div class="pickers">
+            <select hidden aria-label="Interior drawing"></select>
+            <select
+              hidden
+              id="areas"
+              aria-label="Switch disconnected area"
+            ></select>
+          </div>
+          <button id="transfer" hidden></button>
+          <p id="note"></p>
+        </div>
+        <button id="enter">Enter</button>
+      </div>
+      <aside id="chat" aria-label="Game chat">
+        <div class="channels">
+          <button id="localChat" aria-pressed="true">Local</button>
+          <button id="campusChat" aria-pressed="false">Campus</button>
+          <button id="chatBoard">Forum ↗</button>
+          <button id="minimize" aria-label="Minimize chat" aria-expanded="true">
+            −
+          </button>
+        </div>
+        <div id="chatBody">
+          <div id="roomName"></div>
+          <div id="activity">
+            <div id="topics"></div>
+            <div id="messages" role="log" aria-label="Chat messages"></div>
+          </div>
+          <div role="status" id="chatStatus"></div>
+          <form id="compose">
+            <input
+              id="message"
+              aria-label="Chat message"
+              maxlength="240"
+              autocomplete="off"
+              placeholder="Enter to chat · /forum"
+            />
+            <button aria-label="Send chat message" title="Send message">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M2 3 23 12 2 21l2-8 12-1-12-1Z" />
+              </svg>
+            </button>
+          </form>
+        </div>
+      </aside>
+      <div class="bottom">
+        <span id="hint">WASD move · E interact · M map</span
+        ><button id="controls" aria-keyshortcuts="?">? Controls</button
+        ><a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener"
+          >© OpenStreetMap contributors</a
+        >
+      </div>
+    </main>
+    <dialog id="playPanel" aria-labelledby="playTitle">
+      <div class="heading">
+        <h2 id="playTitle">Play at PLU</h2>
+        <button aria-label="Close play menu">×</button>
+      </div>
+      <section>
+        <small>CAMPUS GUIDE</small>
+        <h3>Take a walking tour</h3>
+        <p id="tourProgress"></p>
+        <p>
+          Walk to four campus landmarks with Rowan. Move or tap Stop to take
+          over.
+        </p>
+        <button id="guideStart">Start auto tour</button>
+      </section>
+      <section>
+        <small>CROSS-PLAY</small>
+        <h3>Explore together</h3>
+        <p id="sessionInfo">Solo · Position sharing off</p>
+        <p>
+          Joining shares your in-game position with other guests on this host.
+        </p>
+        <button id="multiplayer">Join session</button>
+      </section>
+      <section class="saves">
+        <small>CROSS-SAVE</small>
+        <h3>Continue on another device</h3>
+        <p id="saveStatus" role="status">Device save</p>
+        <p>
+          Use a code on another browser connected to this host. Linking replaces
+          this browser’s current trip. Play a linked trip on one device at a
+          time.
+        </p>
+        <div>
+          <button id="makeCode">Get link code</button
+          ><button id="loadHost" hidden>Load host save</button
+          ><button id="unlink" hidden>Keep local only</button>
+        </div>
+        <output id="newCode"></output>
+        <div>
+          <input
+            id="pairCode"
+            aria-label="Private link code"
+            placeholder="Private code"
+            autocomplete="off"
+            maxlength="16"
+          /><button id="useCode">Link &amp; load</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="campusMap" aria-labelledby="mapTitle">
+      <div class="heading">
+        <h2 id="mapTitle">PLU campus map</h2>
+        <button aria-label="Close map">×</button>
+      </div>
+      <div id="atlas">
+        <svg id="terrain" aria-label="Campus destinations" role="group"></svg>
+        <span id="north">↑ N</span>
+      </div>
+      <div class="legend">
+        <span>● You</span><span>◆ Mapped door</span><span>◇ Estimated door</span
+        ><a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener"
+          >© OpenStreetMap</a
+        >
+      </div>
+      <div class="mapActions">
+        <div>
+          <small id="mapStatus"></small
+          ><select id="destination" aria-label="Map destination"></select>
+        </div>
+        <select
+          hidden
+          id="entrancePicker"
+          aria-label="Building entrance"
+        ></select>
+        <button id="autoWalk">Auto walk</button
+        ><button id="travel">Travel</button>
+      </div>
+    </dialog>
+    <dialog id="shortcuts" aria-labelledby="keysTitle">
+      <div class="heading">
+        <h2 id="keysTitle">Game controls</h2>
+        <button aria-label="Close controls">×</button>
+      </div>
+      <dl>
+        <dt>WASD / Arrows</dt>
+        <dd>Walk and follow your character</dd>
+        <dt>Click / Drag</dt>
+        <dd>Walk to a point / pan the view</dd>
+        <dt>M</dt>
+        <dd>Open or close the campus map</dd>
+        <dt>C</dt>
+        <dd>Resume follow at player zoom</dd>
+        <dt>+ / −</dt>
+        <dd>Zoom in or out</dd>
+        <dt>E</dt>
+        <dd>Use a gold entrance or exit</dd>
+        <dt>R / T / P</dt>
+        <dd>Rotate / top view / paths indoors</dd>
+        <dt>F</dt>
+        <dd>Open the local forum</dd>
+        <dt>Enter or /</dt>
+        <dd>Chat / start a command</dd>
+        <dt>Esc</dt>
+        <dd>Leave chat or close a panel</dd>
+        <dt>?</dt>
+        <dd>Show or hide these controls</dd>
+      </dl>
+    </dialog>
+    <dialog id="places">
+      <div class="heading">
+        <h2>Campus directory</h2>
+        <button aria-label="Close directory">×</button>
+      </div>
+      <input
+        type="search"
+        aria-label="Search campus"
+        placeholder="Search buildings and fields…"
+      />
+      <div id="filters">
+        <button class="active">All</button><button>Interiors</button
+        ><button>Plans only</button>
+      </div>
+      <div id="results"></div>
+    </dialog>
+    <dialog id="discussion">
+      <div class="heading">
+        <h2>Campus forum</h2>
+        <a id="separate" target="_blank" rel="noopener">Open website ↗</a
+        ><button aria-label="Close forum">×</button>
+      </div>
+      <iframe title="Location discussion"></iframe>
+    </dialog>
+    <script type="module" src="campus.js"></script>
+  </body>
+</html>

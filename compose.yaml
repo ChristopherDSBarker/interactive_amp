@@ -1,0 +1,14 @@
+services:
+  forum:
+    image: node:22-alpine
+    working_dir: /project
+    command: node server.mjs
+    ports:
+      - "127.0.0.1:4180:4180"
+    environment:
+      BIND_ADDRESS: "0.0.0.0"
+    volumes:
+      - ./server.mjs:/project/server.mjs:ro
+      - ./website/forum:/project/website/forum:ro
+      - ./application/campus.json:/project/application/campus.json:ro
+      - ./server:/project/server

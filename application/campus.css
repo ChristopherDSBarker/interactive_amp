@@ -1,0 +1,1039 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font: 15px system-ui;
+  color: #143e34;
+  background: #d8e7dc;
+}
+header,
+nav,
+button,
+.brand,
+.actions,
+.heading,
+#location,
+.bottom,
+#filters {
+  display: flex;
+  align-items: center;
+}
+header {
+  height: 68px;
+  padding: 0 3%;
+  background: #fffef9;
+  gap: 20px;
+  box-shadow: 0 2px 12px #183a2d1c;
+  position: relative;
+  z-index: 1;
+}
+.brand {
+  font-weight: 850;
+  font-size: 22px;
+  letter-spacing: -1px;
+  gap: 9px;
+}
+.school {
+  padding-left: 20px;
+  border-left: 1px solid #bac9bb;
+  color: #587468;
+}
+nav {
+  margin-left: auto;
+  gap: 8px;
+}
+button,
+select,
+input {
+  font: 650 14px system-ui;
+  color: inherit;
+  border: 0;
+  border-radius: 12px;
+  background: #fffef9;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0 15px;
+  justify-content: center;
+  gap: 8px;
+}
+button:hover,
+button.active,
+#directory {
+  background: #e6f0e5;
+}
+button span {
+  font-size: 20px;
+}
+#forum,
+#enter {
+  background: #174f40;
+  color: white;
+}
+#forum:hover,
+#enter:hover {
+  background: #29755e;
+}
+main {
+  height: calc(100dvh - 68px);
+  position: relative;
+  overflow: hidden;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  background:
+    radial-gradient(#91ae9e55 1px, transparent 1px) 0 0/18px 18px,
+    linear-gradient(#d3e4dd, #eff2df);
+}
+canvas:active {
+  cursor: grabbing;
+}
+.actions,
+.zoom,
+#location,
+.bottom {
+  position: absolute;
+}
+.actions {
+  top: 18px;
+  left: 20px;
+  gap: 8px;
+}
+.actions button,
+.zoom,
+#location {
+  box-shadow: 0 3px 12px #153e3421;
+  background: #fffef9;
+}
+.actions button:hover {
+  background: #ffda85;
+}
+.zoom {
+  right: 20px;
+  bottom: 52px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.zoom button {
+  width: 45px;
+  font-size: 23px;
+  border-radius: 0;
+}
+.zoom button + button {
+  border-top: 1px solid #e7e8e1;
+}
+#location {
+  bottom: 52px;
+  left: 20px;
+  gap: 18px;
+  padding: 15px 18px;
+  border-radius: 18px;
+  max-width: min(560px, calc(100% - 98px));
+}
+#location > div {
+  min-width: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 20px;
+  line-height: 1.17;
+  margin-top: 4px;
+}
+h2 {
+  font-size: 21px;
+}
+small {
+  letter-spacing: 1.4px;
+  font-weight: bold;
+  color: #567669;
+  font-size: 10px;
+}
+p {
+  font-size: 12px;
+  color: #53685f;
+  margin-top: 4px;
+}
+select {
+  margin-top: 8px;
+  background: #e7efe5;
+  width: 100%;
+}
+.bottom {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  justify-content: space-between;
+  background: #fffef9df;
+  padding: 8px 20px;
+  font-size: 12px;
+}
+a {
+  color: inherit;
+}
+dialog {
+  border: 0;
+  color: inherit;
+  background: #fffef9;
+  border-radius: 22px;
+  padding: 0;
+  width: min(470px, 94vw);
+  box-shadow: 0 25px 70px #12372844;
+}
+dialog::backdrop {
+  background: #0b302957;
+  backdrop-filter: blur(3px);
+}
+.heading {
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid #dde5df;
+}
+.heading button:last-child {
+  font-size: 24px;
+}
+input {
+  border: 1px solid #c2d1c3;
+  width: calc(100% - 36px);
+  margin: 16px 18px 10px;
+  font-weight: 450;
+  cursor: text;
+}
+#filters {
+  padding: 0 18px 10px;
+  gap: 4px;
+}
+#results {
+  height: 50dvh;
+  overflow: auto;
+  padding: 0 10px 12px;
+}
+#results button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 57px;
+  border-top: 1px solid #e4eade;
+}
+#results span {
+  font: 500 12px system-ui;
+  color: #516858;
+  white-space: nowrap;
+}
+iframe {
+  width: 100%;
+  height: 74dvh;
+  border: none;
+  display: block;
+}
+#discussion a {
+  font-size: 12px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 850px) {
+  .school {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .brand {
+    font-size: 17px;
+    gap: 4px;
+  }
+  .brand svg {
+    width: 29px;
+  }
+  header {
+    gap: 2px;
+  }
+  button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  nav span {
+    display: none;
+  }
+  .bottom {
+    font-size: 10px;
+    gap: 8px;
+    padding: 6px 10px;
+  }
+  .actions {
+    left: 10px;
+    top: 10px;
+  }
+  .zoom {
+    right: 10px;
+  }
+  #location {
+    left: 10px;
+    max-width: calc(100% - 76px);
+    padding: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: 16px;
+  }
+  .heading h2 {
+    font-size: 17px;
+  }
+  #location > div {
+    flex: auto;
+  }
+  #enter {
+    min-height: 36px;
+  }
+}
+@media (max-width: 490px) {
+  .actions {
+    gap: 4px;
+  }
+  .actions button {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+}
+#routes[aria-pressed='true'],
+#transfer {
+  background: #145743;
+  color: white;
+}
+.pickers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pickers select {
+  min-width: 0;
+  flex: 1 1 auto;
+  width: auto;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#transfer {
+  margin-top: 7px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.actions {
+  flex-wrap: wrap;
+  max-width: calc(100% - 24px);
+}
+@media (max-width: 560px) {
+  .actions button {
+    font-size: 12px;
+    padding: 0 7px;
+    min-height: 36px;
+  }
+  .actions {
+    gap: 5px;
+  }
+  #location {
+    gap: 6px;
+  }
+  .pickers select {
+    min-height: 34px;
+    margin-top: 4px;
+  }
+}
+
+/* In-game controls share the same dark glass and brass trim as the chat dock. */
+:root {
+  --glass: linear-gradient(115deg, #102a29f5, #112225ed);
+  --brass: #f5cf79;
+  --edge: 1px solid #b5a676a8;
+}
+header {
+  background: #102526;
+  color: #fff9e8;
+  height: 56px;
+  border-bottom: 2px solid #c5a45f;
+  padding: 0 16px;
+}
+.brand {
+  font:
+    bold 22px Georgia,
+    serif;
+  letter-spacing: -0.6px;
+}
+.brand svg {
+  filter: drop-shadow(0 0 1px #f5cf79);
+}
+.school {
+  color: #b9cec6;
+  border-color: #587468;
+}
+main {
+  height: calc(100dvh - 56px);
+}
+#directory,
+#forum,
+.actions button,
+.zoom,
+#location,
+#chat {
+  background: var(--glass);
+  color: #f8f5e9;
+  border: var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 3px 10px #0a212638;
+}
+#directory,
+#forum,
+.actions button {
+  min-height: 36px;
+  font-size: 13px;
+  padding: 0 12px;
+}
+#directory {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+#forum,
+#enter,
+#routes[aria-pressed='true'] {
+  background: linear-gradient(#ffe29a, #dfb45c);
+  color: #202d29;
+}
+.actions {
+  left: 14px;
+  top: 13px;
+  gap: 5px;
+}
+.actions button:hover,
+#directory:hover,
+.zoom button:hover {
+  background: #28504a;
+  color: white;
+}
+#forum:hover,
+#enter:hover {
+  background: #ffebae;
+  color: #172e28;
+}
+#location {
+  left: auto;
+  right: 14px;
+  bottom: 36px;
+  width: min(365px, calc(100% - 362px));
+  padding: 12px 14px;
+  gap: 10px;
+}
+#location > div {
+  flex: 1;
+}
+#location small,
+#chatBoard {
+  color: var(--brass);
+}
+#location p {
+  color: #c4d3cd;
+}
+h1 {
+  font:
+    bold 19px Georgia,
+    serif;
+}
+#enter {
+  border-radius: 4px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.pickers select {
+  background: #294440;
+  color: white;
+  border: 1px solid #708681;
+  border-radius: 4px;
+  min-height: 34px;
+  flex: 1 1 96px;
+  font-size: 12px;
+}
+.zoom {
+  right: 14px;
+  bottom: auto;
+  top: 64px;
+}
+.zoom button {
+  background: transparent;
+  width: 38px;
+  min-height: 39px;
+}
+.zoom button + button {
+  border-color: #8da59554;
+}
+.bottom {
+  background: #0e2424ed;
+  color: #e0ebe4;
+  padding: 5px 14px;
+  font-size: 11px;
+}
+#discussion {
+  width: min(860px, 95vw);
+}
+#discussion .heading {
+  background: #152c2c;
+  color: #ffedc0;
+}
+#discussion button {
+  background: transparent;
+}
+#chat {
+  position: absolute;
+  left: 14px;
+  bottom: 36px;
+  width: 324px;
+  background: linear-gradient(115deg, #102324f5, #111f23dc);
+  font-size: 13px;
+}
+.channels,
+#compose {
+  display: flex;
+  align-items: center;
+}
+#chat button {
+  background: transparent;
+  min-height: 34px;
+  border-radius: 0;
+  padding: 0 11px;
+  font-size: 13px;
+}
+#chat button:hover {
+  background: #fff1bf18;
+  color: #fff4cf;
+}
+.channels {
+  border-bottom: 1px solid #a9baa850;
+}
+#chat .channels button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--brass);
+  color: var(--brass);
+  background: #fbcd7014;
+}
+#chatBoard {
+  margin-left: auto;
+}
+#chat #minimize {
+  font-size: 18px;
+}
+#chat.collapsed {
+  width: auto;
+}
+#chat.collapsed #minimize {
+  font-size: 13px;
+}
+.collapsed .channels {
+  border: 0;
+}
+#roomName {
+  padding: 8px 11px 4px;
+  color: #b6d3c8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+}
+#activity {
+  height: clamp(60px, 10dvh, 110px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#chat #topics button {
+  min-height: 26px;
+  display: block;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  width: 100%;
+  font-weight: 450;
+}
+#topics button::before {
+  content: '[Forum] ';
+  font-weight: 650;
+  color: var(--brass);
+}
+#messages div,
+#chatStatus:not(:empty) {
+  padding: 3px 11px;
+  overflow-wrap: anywhere;
+}
+#messages strong {
+  color: #82e7cd;
+}
+#chatStatus {
+  color: #ffc78f;
+}
+#compose {
+  border-top: 1px solid #a9baa850;
+  background: #0003;
+}
+#message {
+  margin: 0;
+  padding: 0 11px;
+  background: transparent;
+  min-width: 0;
+  border: 0;
+  border-radius: 3px;
+  min-height: 37px;
+  font-size: 13px;
+  flex: 1;
+  color: white;
+}
+#message::placeholder {
+  color: #c7d1ce;
+}
+#compose button {
+  color: var(--brass);
+}
+@media (max-width: 680px) {
+  header {
+    padding: 0 8px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  #directory,
+  #forum {
+    padding: 0 8px;
+  }
+  #location {
+    bottom: 77px;
+    left: 9px;
+    width: fit-content;
+    max-width: calc(100% - 60px);
+    padding: 8px 10px;
+  }
+  #chat {
+    left: 9px;
+    bottom: 32px;
+    max-width: calc(100% - 18px);
+  }
+  main:has(#chat:not(.collapsed)) #location {
+    visibility: hidden;
+  }
+  .actions {
+    left: 8px;
+    top: 8px;
+    max-width: calc(100% - 60px);
+  }
+  .actions button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .zoom {
+    right: 7px;
+    top: 8px;
+  }
+  .bottom {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+  #hint {
+    font-size: 0;
+  }
+  #hint:before {
+    content: 'Tap to walk · Drag to pan';
+    font-size: 10px;
+  }
+  h1 {
+    font-size: 16px;
+  }
+}
+
+/* The map and shortcut guide pause play without changing the player's view. */
+#mapButton,
+#controls {
+  color: #f7edcf;
+  background: transparent;
+  min-height: 34px;
+  padding: 0 8px;
+}
+#mapButton:hover,
+#controls:hover {
+  background: #345451;
+}
+#mapButton kbd {
+  border: 1px solid #dfc28496;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--brass);
+}
+#controls {
+  font-size: 12px;
+  min-height: 22px;
+  color: var(--brass);
+}
+#follow[aria-pressed='true'] {
+  color: var(--brass);
+  background: #356254;
+}
+#campusMap,
+#shortcuts {
+  border-radius: 11px;
+  width: min(820px, 95vw);
+  background: #142d2c;
+  color: white;
+  border: var(--edge);
+}
+#campusMap .heading,
+#shortcuts .heading {
+  padding: 5px 15px;
+  color: var(--brass);
+  border: 0;
+}
+#campusMap .heading button,
+#shortcuts .heading button {
+  background: transparent;
+}
+#atlas {
+  position: relative;
+  background: #deeadc;
+}
+#north {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  color: #26463e;
+  font-weight: 800;
+}
+#terrain {
+  width: 100%;
+  height: min(57dvh, 68vw);
+  display: block;
+}
+#terrain polygon[stroke],
+#terrain path {
+  cursor: pointer;
+}
+#terrain polygon[stroke]:hover,
+#terrain polygon.chosen {
+  fill: #ba652d;
+  stroke: #ffdf8c;
+  stroke-width: 5;
+}
+.legend,
+.mapActions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+  flex-wrap: wrap;
+}
+.legend {
+  background: #294441;
+  font-size: 12px;
+}
+.legend span:first-child {
+  color: #99d1ff;
+}
+.legend span:nth-child(2) {
+  color: var(--brass);
+}
+.legend a {
+  margin-left: auto;
+}
+.mapActions {
+  flex-wrap: nowrap;
+  padding-bottom: 15px;
+}
+.mapActions > div {
+  flex: 1;
+  min-width: 0;
+}
+.mapActions select {
+  color: #13302b;
+  margin-top: 4px;
+  border-radius: 5px;
+}
+.mapActions small {
+  color: var(--brass);
+}
+#travel {
+  align-self: end;
+  background: var(--brass);
+  color: #152e2b;
+  border-radius: 5px;
+}
+#shortcuts {
+  width: min(470px, 94vw);
+}
+#shortcuts dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 18px;
+  margin: 0 18px 20px;
+  font-size: 14px;
+}
+#shortcuts dt {
+  font-weight: bold;
+  color: var(--brass);
+}
+#shortcuts dd {
+  margin: 0;
+}
+@media (max-width: 530px) {
+  #mapButton kbd,
+  #forum svg,
+  .brand svg {
+    display: none;
+  }
+  nav {
+    gap: 1px;
+  }
+  #directory,
+  #forum,
+  #mapButton {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  #hint {
+    display: none;
+  }
+  .legend {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .school {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .school {
+    display: none;
+  }
+}
+#terrain text {
+  font: bold 24px system-ui;
+  stroke: #f9f6e7;
+  stroke-width: 7px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  fill: #153a30;
+  cursor: pointer;
+}
+#terrain text:hover {
+  fill: #af451b;
+}
+#entrancePicker {
+  align-self: end;
+  width: min(205px, 32vw);
+  font-size: 13px;
+}
+@media (max-width: 540px) {
+  .mapActions:has(#entrancePicker:not([hidden])) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .mapActions:has(#entrancePicker:not([hidden])) > div {
+    flex-basis: 100%;
+  }
+  #entrancePicker {
+    flex: 1;
+  }
+}
+#playMenu,
+#guide,
+#resumeTrip {
+  color: #fff5da;
+  border: var(--edge);
+  background: #193934;
+  border-radius: 6px;
+}
+#playMenu {
+  min-height: 36px;
+  padding: 0 10px;
+}
+#peerCount {
+  font-size: 11px;
+  color: #a6edcd;
+}
+#playPanel {
+  background: #122b2a;
+  color: #f9f2d8;
+  border: var(--edge);
+  border-radius: 10px;
+  max-height: 90dvh;
+}
+#playPanel .heading {
+  position: sticky;
+  top: 0;
+  background: #122b2a;
+  z-index: 1;
+}
+#playPanel .heading button {
+  background: none;
+}
+#playPanel section {
+  padding: 16px 20px;
+  border-top: 1px solid #435c53;
+}
+#playPanel h3 {
+  font: bold 19px Georgia;
+  margin: 5px 0;
+}
+#playPanel p,
+#guide p {
+  color: #cfe1d9;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#playPanel small,
+#guide small,
+#playPanel #saveStatus {
+  color: var(--brass);
+}
+#playPanel section button,
+#guide button,
+#autoWalk {
+  background: #ffdb8a;
+  color: #14352e;
+  border-radius: 6px;
+  min-height: 38px;
+  margin-top: 10px;
+}
+#playPanel section div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#playPanel input {
+  flex: 1;
+  min-width: 115px;
+  margin: 10px 0 0;
+  color: #10352d;
+  border-radius: 5px;
+}
+#playPanel output {
+  display: block;
+  font: bold 16px monospace;
+  margin-top: 10px;
+  color: #ffde93;
+}
+#guide,
+#resumeTrip {
+  position: absolute;
+  top: 65px;
+  left: 14px;
+  max-width: min(410px, calc(100% - 82px));
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+#guide button {
+  margin: 0;
+}
+#autoWalk {
+  align-self: end;
+  min-height: 44px;
+  background: #d9e9d9;
+}
+.mapActions {
+  flex-wrap: wrap;
+}
+@media (max-width: 780px) {
+  #peerCount {
+    display: none;
+  }
+  .mapActions > div {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 540px) {
+  #playMenu {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .brand {
+    font-size: 15px;
+  }
+  .mapActions {
+    gap: 5px;
+  }
+  #autoWalk,
+  #travel {
+    padding: 0 7px;
+  }
+  #guide,
+  #resumeTrip {
+    top: 95px;
+    left: 6px;
+  }
+  .actions button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 375px) {
+  .brand {
+    font-size: 0;
+  }
+  .brand svg {
+    display: block;
+  }
+}
+#discussion .heading {
+  gap: 12px;
+}
+#discussion .heading h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+}
+#discussion .heading a {
+  flex: none;
+  margin-left: auto;
+  padding: 10px 0;
+}
+
+#padToggle[aria-pressed='true'],
+#walkPad button:active {
+  background: #ffda85;
+  color: #102525;
+}
+#walkPad:not([hidden]) {
+  position: absolute;
+  right: 58px;
+  top: 46%;
+  transform: translateY(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  gap: 3px;
+  padding: 5px;
+  background: #102525ca;
+  border-radius: 12px;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#walkPad button {
+  height: 46px;
+  padding: 0;
+  color: #ffda85;
+  background: #163937;
+  border: 1px solid #91a799;
+  font-size: 23px;
+}
+#walkPad button:first-child {
+  grid-column: 2;
+}
+#walkPad button:nth-child(2) {
+  grid-column: 1;
+}
+@media (max-width: 680px) {
+  #walkPad:not([hidden]) {
+    right: 54px;
+    top: 34%;
+  }
+}
