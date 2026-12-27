@@ -1,4 +1,4 @@
-import { species } from './monsters.js'
+import { chapelSheet, species } from './monsters.js'
 // Session IDs are temporary. Save keys are private and never appear in presence.
 import { createPatrols } from './patrol.mjs'
 import { DatabaseSync } from 'node:sqlite'
@@ -94,6 +94,18 @@ export function createPlayService(campus, filename = 'server/players.sqlite') {
         /^[a-zA-Z0-9_.-]+-\d+$/.test(state.monsterId)
           ? state.monsterId
           : null
+      const place = places.get(state.place)
+      screen.atChapel =
+        screen.inside &&
+        chapelSheet(
+          place,
+          place?.sheets.find((s) => s.slug === screen.scene),
+        )
+      if (screen.atChapel) {
+        // Ignore stale combat input even from a client still drawing the previous room.
+        screen.monsterId = screen.ready = screen.quarry = null
+        screen.waitingForSpawn = false
+      }
       screen.place = places.get(state.place)?.name
       screen.target = places.get(state.target)?.name
       screen.blocked = !!state.blocked
@@ -138,6 +150,11 @@ export function createPlayService(campus, filename = 'server/players.sqlite') {
     screen = screens.get(battle.id)
     if (screen) {
       result.ownsScreen = screen.owner === state?.screen
+      // Deliver a newly scheduled transfer with the restored stats.
+      if (result.ownsScreen && screen.order?.command === 'chapel') {
+        result.order = screen.order
+        delete screen.order
+      }
       result.capture = result.ownsScreen && screen.viewers.size > 0
       const { place, target, blocked, failed } = screen
       result.navigation = {

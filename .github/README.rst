@@ -28,9 +28,9 @@ First session
 2. Press B for the forum or find the open book in Red Square. Choose a community, post a topic, reply and refresh. Social and interest boards stay separate from campus chat. Choose Hangout for casual plans, PUG (Pick Up Group) to find teammates, or Things to do for events. In All boards or Create, search for “LFG” to find PUG.
 3. Jump with Space. Select a creature or press F to attack. Set keys 1–3 in Team under Campus hotkeys. Check the two party members' health, mana and stamina.
 4. Toggle Auto in the manager. The campus runs combat in real time. It must stay connected. Watch for matching movement and experience across views. Browser suspension and network delays can interrupt playback.
-5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, select Recover at Ness Family Chapel to return to the third-floor game scene in the Karen Hille Phillips Center on Red Square. The layout is illustrative.
+5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, the connected game restores the party after three seconds at Ness Family Chapel on floor three of the Karen Hille Phillips Center. Recovery keeps your XP. The whole chapel scene is a safe zone with no monsters or combat. Press X to exit to Red Square. The layout is illustrative.
 
-In solo play, nearby creatures can chase you after you leave spawn. Move away to disengage or use Defend or Dodge before impact. Every third attack is heavier and gives you more warning. Enemy strength increases every three player levels up to level 31 and stays fixed for the encounter. Shared encounters require deliberate engagement.
+Outside, rank 1 creatures only fight back. They strike every three seconds without heavy attacks. In solo interiors, nearby creatures can pursue you. Their rank increases every three levels up to rank 3. Shared encounters require deliberate engagement. Bosses reach rank 11 and require a direct selection with Auto off. Once you strike, you can turn Auto back on. Watch for a heavier third hit indoors and against bosses. Move away or use Defend or Dodge before impact.
 
 Link a phone
 ------------

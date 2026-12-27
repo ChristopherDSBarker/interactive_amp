@@ -13,16 +13,21 @@ export const creatureStats = {
 }
 // Lock the encounter at first contact so a level-up or another viewer
 // cannot refill a shared creature's health. The first three levels stay gentle.
-export function encounterStats(kind, xp) {
-  const tier = Math.min(10, Math.floor(xp / 300))
+export function encounterStats(kind, xp, starter = false) {
+  if (starter) {
+    const [max] = creatureStats[kind]
+    return { starter, tier: 0, max, hp: max, damage: 6, interval: 3000 }
+  }
+  const boss = kind.startsWith('boss-')
+  const tier = Math.min(boss ? 10 : 2, Math.floor(xp / 300))
   const [baseHp, baseHit] = creatureStats[kind]
   const max = Math.round(baseHp * (1 + tier * 0.18))
   const damage = baseHit + tier + Math.round(baseHit * tier * 0.04)
-  return { tier, max, hp: max, damage, interval: 1800 - 45 * tier }
+  return { tier, max, hp: max, damage, interval: boss ? 1800 - 45 * tier : 2400 }
 }
 
 export function enemySwing(mob, count) {
-  const heavy = count % 3 === 2
+  const heavy = !mob.starter && count % 3 === 2
   return {
     heavy,
     damage: heavy ? Math.ceil(mob.damage * 1.6) : mob.damage,
@@ -144,7 +149,7 @@ export function incomingHit(
       : 'Enemy hit · −' + damage + ' HP'
   if (!player.hp) {
     player.status = 'down'
-    player.event = 'Recover to keep exploring. Your XP is saved.'
+    player.event = 'Party defeated · XP saved.'
   }
 }
 export function reward(player, kind) {

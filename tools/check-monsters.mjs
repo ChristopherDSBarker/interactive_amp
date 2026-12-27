@@ -26,6 +26,7 @@ let floors = 0,
   total = 0,
   moving = 0
 const empty = []
+let sanctuaries = 0
 for (const place of json('application/campus.json').places) {
   for (const [index, sheet] of place.sheets.entries()) {
     const { grid, zones } = json(
@@ -46,10 +47,18 @@ for (const place of json('application/campus.json').places) {
       grid,
       zones,
       nav.area,
-      sheet.exit,
+      place,
+      sheet,
       desks,
       sceneRandom(sheet.slug),
     )
+    if (place.id === 407138644 && index === 3) {
+      assert.equal(pop.homes.length, 0)
+      assert.deepEqual(pop.near(sheet.exit.spawn, Infinity), [])
+      sanctuaries++
+      floors++
+      continue
+    }
     const filled = new Set()
     for (const creature of pop.homes) {
       assert(
@@ -89,4 +98,5 @@ console.log({
   empty: empty.length,
   examples: empty.slice(0, 3),
 })
+assert.equal(sanctuaries, 1)
 assert.equal(empty.length, 0)

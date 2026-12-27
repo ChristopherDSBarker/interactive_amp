@@ -109,10 +109,14 @@ target.position = [4, 0]
 assert.equal(report({ ready: 'campus-1' }).hits, 0)
 assert.equal(report().hits, 1)
 assert.equal(control('defend').protection, 'defend')
-now += 1800
+now += 1500
+report()
+now += 1500
 assert.equal(report().hp, 100)
-now += 1800
-assert.equal(report().hp, 95)
+now += 1500
+report()
+now += 1500
+assert.equal(report().hp, 98)
 assert.equal(report().hits, 1)
 assert.equal(control('skill').hp, 100)
 assert.equal(control('dodge').dodges, 1)
@@ -140,6 +144,32 @@ assert(report({ ...indoor, scene: 'missing' }).error)
 report(indoor)
 control('attack')
 assert.equal(report(indoor).max, 54)
+// Enter with combat already active, then replay stale targets from a phone.
+control('start')
+const chapel = world.places.find((p) => p.id === 407138644).sheets[3].slug
+const refuge = {
+  inside: true,
+  place: 407138644,
+  scene: chapel,
+  monsterId: chapel + '-1',
+  ready: chapel + '-1',
+  quarry: 'boss-5',
+  threat: true,
+}
+const arrival = report(refuge)
+assert.equal(arrival.safeZone, true)
+for (const command of ['start', 'attack', 'defend', 'attack']) {
+  control(command)
+  now += 1800
+  const safe = report(refuge)
+  assert.equal(safe.status, 'manual')
+  assert.equal(safe.targetId, null)
+  assert.equal(safe.incoming, null)
+  assert.equal(safe.waitingForSpawn, false)
+  assert.equal(safe.hp, arrival.hp)
+  assert.equal(safe.xp, arrival.xp)
+}
+assert.equal(report(indoor).safeZone, false)
 assert.equal(report({ interrupted: true }).targetId, null)
 join(1)
 join(2)

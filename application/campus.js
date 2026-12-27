@@ -6,6 +6,7 @@ import {
   flankRoute,
 } from './combat-space.js'
 import {
+  chapelBuilding, chapelIndex, chapelSheet,
   populateFloor,
   populate,
   position,
@@ -828,7 +829,7 @@ function closestMonster() {
     let best = null,
       shortest = Infinity
     for (const m of list) {
-      if (!available(m, time)) continue
+      if (!available(m, time) || m.kind.startsWith('boss-')) continue
       const d = distance(player, m.home)
       if (d < shortest) {
         best = m
@@ -842,11 +843,11 @@ function closestMonster() {
     nearest(population.homes)
   )
 }
-// A solo patrol may approach after the player leaves the arrival point.
+// Only interior patrols may initiate a fight. Outdoor exploration is safe.
 // Shared monsters keep one server anchor, never a different chase per browser.
 let pursuit = null, walked = 0, safeUntil = 0
 function advancePursuit(dt, time) {
-  if (!character?.ownsScreen || character.status !== 'manual' || character.shared ||
+  if (!grid || !character?.ownsScreen || character.status !== 'manual' || character.shared ||
       encounter || chosen || tour || pendingDoor || document.hidden ||
       walked < (grid ? 3 : 6) || time < safeUntil ||
       (grid && chapelSheet(selected, sheet)) || $('input:focus, textarea:focus, dialog[open]')) {
@@ -854,7 +855,7 @@ function advancePursuit(dt, time) {
     return
   }
   const m = pursuit?.monster || population?.near(player, grid ? 16 : 32)
-    .filter(m => available(m))
+    .filter(m => available(m) && !m.kind.startsWith('boss-'))
     .sort((a,b) => distance(player,a.home)-distance(player,b.home))[0]
   if (!available(m) || character.anchors?.[monsterKey(m)]) {
     pursuit = null
@@ -1129,7 +1130,7 @@ function perform(name, automatic = false) {
   const action = actions[name]
   if (character?.status === 'down' || action.elapsed || $('dialog[open]:not(#characterPanel)')) return
   if (name === 'attack' && !automatic) {
-    if (!character || character.status !== 'manual') return
+    if (!character || character.status !== 'manual' || chapelSheet(selected, sheet)) return
     sendCharacter('attack')
     return
   }
@@ -1142,6 +1143,7 @@ function perform(name, automatic = false) {
 for (const name of Object.keys(actions))
   $('#' + name).onclick = () => perform(name)
 function resetParty() {
+  monsterHits = []
   pursuit = null
   walked = 0
   encounter = chosen = null
@@ -2160,12 +2162,6 @@ $('#routes').onclick = () => {
   redraw()
 }
 $('#areas').onchange = (e) => changeArea(e.target.selectedIndex)
-// PLU places Ness Family Chapel on floor three of the Phillips Center.
-// Sheet numbers follow the drawing set, not the floor numbering.
-const chapelBuilding = 407138644
-const chapelIndex = 3
-const chapelSheet = (place, item) =>
-  place.id === chapelBuilding && item === place.sheets[chapelIndex]
 function refreshCard() {
   $('h1').textContent = grid && chapelSheet(selected, sheet)
     ? 'Ness Family Chapel · Floor 3' : selected.name
@@ -2206,7 +2202,8 @@ function refreshCard() {
         ? 'Enter'
         : 'Explore'
   $('select').hidden = !grid
-  $('#note').textContent = grid
+  $('#note').textContent = grid && chapelSheet(selected, sheet)
+    ? 'Safe zone · Press X to return to campus.' : grid
     ? helpText()
     : selected.sheets.length
       ? selected.sheets.length +
@@ -2288,7 +2285,8 @@ async function enter(index = 0) {
           grid,
           floorLayer.zones,
           floorLayer.nav.area,
-          sheet.exit,
+          selected,
+          sheet,
           desks,
           sceneRandom(sheet.slug),
         ),
@@ -4519,11 +4517,12 @@ sendCharacter = connectCharacter(
       leaveEncounter()
     if (next.engage && !encounter && !$('dialog[open]:not(#characterPanel)'))
       beginEncounter(next.targetId)
-    modeButton.disabled = false
-    modeButton.textContent = over ? 'Recover' : auto ? 'Auto on' : 'Auto off'
+    const safe = next.safeZone || chapelSheet(selected, sheet)
+    modeButton.disabled = safe && !over
+    modeButton.textContent = over ? 'Recover' : safe ? 'Safe zone' : auto ? 'Auto on' : 'Auto off'
     modeButton.setAttribute('aria-pressed', String(auto))
-    $('#attack').disabled = auto || over || next.approaching
-    $('#attack').title = auto
+    $('#attack').disabled = safe || auto || over || next.approaching
+    $('#attack').title = safe ? 'No combat in Ness Family Chapel' : auto
       ? 'Turn Auto off to attack manually'
       : 'Attack (F)'
     const showTarget =
@@ -4565,7 +4564,7 @@ sendCharacter = connectCharacter(
     $('#opponent').textContent = showTarget
       ? foes[enemy][0] + ' · R' + (1 + (next.tier || 0)) + ' · ' + next.enemy + '/' + next.max + ' HP'
       : over
-        ? 'Defeated · Recover at Ness Family Chapel'
+        ? 'Ness Family Chapel · Respawn in ' + next.respawnSeconds + 's'
         : ''
     const icon = $('#foeIcon')
     if (showTarget && icon.dataset.enemy !== enemy) {

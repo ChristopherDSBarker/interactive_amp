@@ -1,5 +1,5 @@
 import { touchesTarget } from './combat-space.js'
-import { respawnDelay } from './monsters.js'
+import { respawnDelay, species } from './monsters.js'
 import {
   partyState,
   skillState,
@@ -109,9 +109,11 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
     const targets = world.monsters
     for (const [key, m] of targets)
       if ((m.until || m.lastSeen + 30000) <= now) targets.delete(key)
-    const key = screen?.monsterId
+    const safeZone = !!screen?.atChapel
+    const key = safeZone ? null : screen?.monsterId
     const travelling = !!(screen?.target || screen?.order?.command === 'walk')
     const stop =
+      safeZone ||
       command === 'pause' ||
       command === 'stopWalk' ||
       (campus && state.interrupted)
@@ -119,13 +121,35 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       r.status = 'manual'
       r.event = 'Manual control'
     }
-    if (command === 'revive' && r.status === 'down') {
+    // Persist the deadline across reloads. Only the owning game can complete
+    // automatic recovery so a phone poll cannot consume the chapel transfer.
+    const respawning =
+      r.status === 'down' &&
+      screen &&
+      (command === 'revive' || (campus && now >= r.respawnAt))
+    if (respawning) {
+      delete r.respawnAt
+      screen.enemyAt = 0
+      screen.attack = false
+      screen.protection = null
+      command = 'revive'
       restoreParty(r)
       r.status = 'manual'
       delete r.guardUntil
       delete r.healUntil
-      if (screen) screen.order = { command: 'chapel' }
+      r.returnToChapel = true
       r.event = 'Party restored · Ness Family Chapel'
+    }
+    // A restored HP bar does not confirm travel. Retry a missed order after
+    // a dropped response or tab change until the game reports the chapel.
+    if (campus && screen.atChapel) delete r.returnToChapel
+    if (
+      r.returnToChapel &&
+      screen &&
+      (respawning || (campus && !(screen.retryChapelAt > now)))
+    ) {
+      screen.order = { command: 'chapel' }
+      screen.retryChapelAt = now + 3000
     }
     if (['rush', 'balance', 'recover'].includes(command)) r.tactic = command
     if (screen) {
@@ -137,7 +161,8 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
         screen.scope = scope
         screen.lock = key
       }
-      if (command === 'start' && r.hp > 0) r.status = 'playing'
+      if (command === 'start' && !safeZone && r.hp > 0 && !r.returnToChapel)
+        r.status = 'playing'
       screen.auto = r.status === 'playing'
       if (command === 'attack' && r.status === 'manual' && !travelling && key)
         screen.attack = true
@@ -145,6 +170,8 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
     const ambush =
       campus &&
       !stop &&
+      screen.inside &&
+      !screen.quarry?.startsWith('boss-') &&
       !screen.shared &&
       state.threat === true &&
       r.status === 'manual' &&
@@ -158,15 +185,24 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
     let mob = targets.get(key)
     const wanting =
       !!screen &&
+      !r.returnToChapel &&
       !!key &&
       !!screen.quarry &&
       !travelling &&
       r.hp > 0 &&
-      (screen.auto || screen.attack || !!screen.enemyAt || ambush)
+      // A boss needs an explicit first strike. Auto may finish that fight.
+      ((screen.auto && !screen.quarry.startsWith('boss-')) ||
+        screen.attack ||
+        !!screen.enemyAt ||
+        ambush)
     if (wanting && !mob && screen.anchor) {
       mob = {
         kind: screen.quarry,
-        ...encounterStats(screen.quarry, r.xp),
+        ...encounterStats(
+          screen.quarry,
+          r.xp,
+          scene === 'campus' && species.outside.includes(screen.quarry),
+        ),
         lastSeen: now,
         anchor: screen.anchor,
         contributors: new Map(),
@@ -272,12 +308,18 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       linkCode = randomBytes(6).toString('hex')
       links.set(linkCode, { id, until: now + 300000 })
     }
+    // Also schedule recovery for saves written before timed respawning.
+    if (r.status === 'down') r.respawnAt ??= now + 3000
     if (JSON.stringify(r) !== saved?.data) {
       r.revision++
       write.run(owner, JSON.stringify(r))
     }
     return {
       ...r,
+      respawnSeconds:
+        r.status === 'down'
+          ? Math.ceil(Math.max(0, r.respawnAt - now) / 1000)
+          : null,
       party: partyState(r, now),
       skills: skillState(r, now),
       id,
@@ -293,7 +335,8 @@ export function createPatrols(db = new DatabaseSync(':memory:')) {
       ambush: !!ambush && engaged,
       tier: engaged ? mob.tier : null,
       swing: engaged && close ? enemySwing(mob, screen.swings) : null,
-      waitingForSpawn: !!screen && !key,
+      safeZone,
+      waitingForSpawn: !!screen && !safeZone && !key,
       engage: engaged && campus,
       approaching: engaged && !close,
       inRange: !!close && engaged,

@@ -647,7 +647,13 @@ function App() {
             </div>
             <div className="row">
               <strong>
-                {over ? 'Defeated' : running ? 'Auto on' : 'Manual'}
+                {over
+                  ? nav
+                    ? 'Respawn in ' + r.respawnSeconds + 's'
+                    : 'Open campus to respawn'
+                  : running
+                    ? 'Auto on'
+                    : 'Manual'}
               </strong>
               <Button aria-expanded={watch} onClick={() => setWatch(!watch)}>
                 {watch ? 'Hide live view' : 'Watch live'}
@@ -660,7 +666,7 @@ function App() {
                 disabled={!nav || nav.blocked}
                 onClick={() => send.current('revive')}
               >
-                Recover at Ness Family Chapel
+                Respawn now at Ness Family Chapel
               </Button>
             )}
             <div className="monitor">
@@ -724,7 +730,7 @@ function App() {
               {!over && (
                 <Button
                   variant="contained"
-                  disabled={!nav || (!running && nav.blocked)}
+                  disabled={r.safeZone || !nav || (!running && nav.blocked)}
                   onClick={() => send.current(running ? 'pause' : 'start')}
                 >
                   {running ? 'Turn Auto off' : 'Turn Auto on'}
@@ -736,6 +742,7 @@ function App() {
                   disabled={
                     !nav ||
                     nav.blocked ||
+                    r.safeZone ||
                     running ||
                     r.approaching ||
                     r.travelling
@@ -807,9 +814,11 @@ function App() {
                 Mop Tamer spends 20 mana to heal the most injured member and 12
                 stamina per combo. In melee range, Mop Tamer takes half damage.
                 Mop Tamer can spend remaining HP to intercept a fatal blow.
-                Victory restores up to 18 HP each. Enemy rank rises every 3
-                levels up to rank 11. Every third hit is a heavy strike with a
-                longer warning. Mana and stamina refill over time.
+                Victory restores up to 18 HP each. Outdoor bats and moss drops
+                stay at rank 1 and only fight back. Indoor enemies stop at rank
+                3. Bosses can reach rank 11. Select a boss directly to challenge
+                it. Their third strike hits harder with a longer warning. Mana
+                and stamina refill over time.
               </p>
             </details>
             <div className="tactics">
@@ -841,15 +850,17 @@ function App() {
             </p>
 
             <p className="event">
-              {r.travelling && running
-                ? 'Walking · Auto resumes on arrival'
-                : showTarget && r.approaching
-                  ? 'Waiting for the team to reach attack range.'
-                  : showTarget || over
-                    ? r.event
-                    : running
-                      ? 'Looking for a nearby monster…'
-                      : 'Tap a campus monster or press F to attack.'}
+              {r.safeZone
+                ? 'Safe zone · Leave Ness Family Chapel to fight.'
+                : r.travelling && running
+                  ? 'Walking · Auto resumes on arrival'
+                  : showTarget && r.approaching
+                    ? 'Waiting for the team to reach attack range.'
+                    : showTarget || over
+                      ? r.event
+                      : running
+                        ? 'Looking for a nearby monster…'
+                        : 'Tap a campus monster or press F to attack.'}
             </p>
             {history.length > 0 && (
               <details>

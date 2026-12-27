@@ -141,7 +141,21 @@ export function living(m, time) {
   return true
 }
 
-export function populateFloor(rows, zones, area, exit, desks, random) {
+// The fourth drawing represents the third floor. Share this boundary
+// between the renderer and the game service, including generated interiors.
+export const chapelBuilding = 407138644
+export const chapelIndex = 3
+export function chapelSheet(place, sheet) {
+  return (
+    place?.id === chapelBuilding &&
+    !!sheet &&
+    place.sheets[chapelIndex] === sheet
+  )
+}
+
+export function populateFloor(rows, zones, area, place, sheet, desks, random) {
+  if (chapelSheet(place, sheet)) return { homes: [], near: () => [], pool: [] }
+  const exit = sheet.exit
   const valid = ([x, y]) => rows[y]?.[x] === '1'
   return populate({
     inside: true,

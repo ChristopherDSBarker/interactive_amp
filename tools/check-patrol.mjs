@@ -63,6 +63,13 @@ for (let i = 2; i <= 20; i++) {
     ready: key,
     quarry: i === 2 ? 'boss-5' : 'moss',
   })
+  if (i === 2) {
+    assert.equal(act(id, null, now).targetId, null)
+    act(id, 'pause', now)
+    now += 1200
+    assert.equal(act(id, 'attack', now).variant, 'boss-5')
+    act(id, 'start', now, true)
+  }
   for (let h = 0; h < 20; h++) {
     now += 1200
     result = act(id, null, now)
@@ -263,22 +270,24 @@ arena.position = [4, 0]
 arena.shared = true
 assert.equal(tick(1, null, { threat: true }).targetId, null)
 arena.shared = false
+assert.equal(tick(2, null, { threat: true }).targetId, null)
+Object.assign(arena, { inside: true, scene: 'hall', quarry: 'wisp' })
 const contact = tick(2, null, { threat: true })
-assert.equal(contact.max, 101)
-assert.equal(contact.tier, 10)
-assert.equal(contact.incoming, 1350)
+assert.equal(contact.max, 57)
+assert.equal(contact.tier, 2)
+assert.equal(contact.incoming, 2400)
 assert.equal(contact.hits, 0)
 assert.equal(tick(200, 'defend').protection, 'defend')
-assert.equal(tick(1352).hp, 100)
-assert.equal(tick(2702).hp, 83)
-assert.equal(tick(2702).swing.heavy, true)
-assert.equal(tick(4501).hp, 83)
-assert.equal(tick(4502).hp, 53)
-assert.equal(tick(4503, null, { interrupted: true }).targetId, null)
-assert.equal(tick(8500).hp, 53)
+assert.equal(tick(2402).hp, 100)
+assert.equal(tick(4802).hp, 91)
+assert.equal(tick(4802).swing.heavy, true)
+assert.equal(tick(7651).hp, 91)
+assert.equal(tick(7652).hp, 74)
+assert.equal(tick(7653, null, { interrupted: true }).targetId, null)
+assert.equal(tick(8500).hp, 74)
 let fight = tick(9000, null, { threat: true })
 let clock = 9000
-for (let i = 0; i < 12 && fight.status !== 'down'; i++) {
+for (let i = 0; i < 24 && fight.status !== 'down'; i++) {
   clock += fight.incoming
   fight = tick(clock)
 }
@@ -288,14 +297,95 @@ assert.deepEqual(
   [0, 0],
 )
 assert.equal(tick(clock + 200, 'start').status, 'down')
-const recovery = tick(clock + 300, 'revive')
+assert.equal(tick(clock + 2999).respawnSeconds, 1)
+assert.equal(
+  trial({ id: hero, screenFor: () => arena }, clock + 3000).status,
+  'down',
+)
+const recovery = tick(clock + 3000)
 assert.deepEqual(
   recovery.party.map((m) => m.hp),
   [100, 80],
 )
 assert.equal(recovery.xp, 8600)
 assert.equal(arena.order.command, 'chapel')
+delete arena.order
+assert.equal(tick(clock + 6000, 'attack').targetId, null)
+assert.equal(arena.order.command, 'chapel')
+delete arena.order
+arena.atChapel = true
+tick(clock + 6100)
+arena.atChapel = false
+clock += 4000
+Object.assign(arena, { inside: false, scene: 'campus', quarry: 'moss' })
+assert.equal(tick(clock + 3100, null, { threat: true }).targetId, null)
+assert.equal(arena.order, undefined)
+const starter = tick(clock + 3200, 'attack')
+assert.equal(starter.max, 36)
+assert.equal(starter.tier, 0)
+assert.equal(starter.incoming, 3000)
+assert.equal(tick(clock + 6200).hp, 98)
+assert.equal(tick(clock + 9200).swing.heavy, false)
 trialDb.close()
 console.log(
   'Scaling, ambush, escape, heavy attacks, party defeat and chapel recovery passed.',
 )
+
+// Measure ordinary fights from full health using the game clock and default
+// stance. Each scenario has a fresh party, so kills cannot inflate the next level.
+for (const level of [1, 4, 7, 31, 96]) {
+  for (const quarry of ['moss', 'bat', 'wisp', 'mimic', 'shard']) {
+    const simulation = new DatabaseSync(':memory:')
+    const play = createPatrols(simulation)
+    simulation
+      .prepare('INSERT INTO characters VALUES(?,?)')
+      .run(
+        createHash('sha256').update(hero).digest('hex'),
+        JSON.stringify({ xp: (level - 1) * 100, hp: 100 }),
+      )
+    const inside = !['moss', 'bat'].includes(quarry)
+    const screen = {
+      owner: hero,
+      inside,
+      scene: inside ? 'hall' : 'campus',
+      monsterId: 'test',
+      ready: 'test',
+      quarry,
+      anchor: [0, 0],
+      position: [1, 0],
+      ally: [-1, 0],
+    }
+    let outcome
+    let low = 100
+    for (let ms = 0; ms <= 12000; ms += 100) {
+      outcome = play(
+        {
+          id: hero,
+          command: ms === 0 ? 'start' : null,
+          screenFor: () => screen,
+          state: { screen: hero },
+        },
+        1000 + ms,
+      )
+      low = Math.min(low, outcome.hp)
+      if (outcome.respawns.test) break
+      assert.equal(
+        outcome.tier,
+        inside ? Math.min(2, Math.floor((level - 1) / 3)) : 0,
+      )
+    }
+    assert.ok(outcome.respawns.test, quarry)
+    assert.ok(low >= (inside ? 75 : 100), quarry)
+    assert.ok(outcome.partner.hp > 0)
+    console.log(
+      'Level',
+      level,
+      quarry,
+      'hits',
+      outcome.hits,
+      'lowest observed HP',
+      low,
+    )
+    simulation.close()
+  }
+}
