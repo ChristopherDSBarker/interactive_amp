@@ -6,18 +6,19 @@
     "forum": "docker compose up -d --build",
     "game:lan": "node application/private-network.mjs",
     "game": "node application/start-game.mjs",
-    "build": "esbuild website/forum/Board.jsx --bundle --minify --outfile=website/forum/board.js",
-    "test": "node tools/check-play.mjs && node tools/check-save-recovery.mjs && node tools/check-discussions.mjs && node tools/check-campus.mjs"
+    "build": "esbuild website/forum/Board.jsx --bundle --minify --outfile=website/forum/board.js && esbuild application/Manager.jsx --bundle --minify --outfile=application/manager.js",
+    "test": "node --check application/campus.js && node tools/check-monsters.mjs && node tools/check-companion.mjs && node tools/check-forum-sprite.mjs && node tools/check-patrol.mjs && node tools/check-play.mjs && node tools/check-camera.mjs && node tools/check-save-recovery.mjs && node tools/check-discussions.mjs && node tools/check-atlas.mjs && node tools/check-campus.mjs"
   },
   "dependencies": {
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "@mui/material": "^7.3.0",
     "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.0"
+    "@emotion/styled": "^11.14.0",
+    "@mui/material": "^7.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
+    "pngjs": "^7.0.0",
     "prettier": "^3.5.3"
   }
 }

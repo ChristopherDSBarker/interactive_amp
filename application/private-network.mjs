@@ -74,6 +74,7 @@ createServer((req, res) => {
     if (!res.headersSent) res.writeHead(502)
     res.end('Start the game and forum first.')
   })
+  res.on('close', () => upstream.destroy())
   req.pipe(upstream)
 }).listen(4182, ip, () =>
   console.log(

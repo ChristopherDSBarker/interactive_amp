@@ -1,10 +1,34 @@
+import { attachPose } from './camera-pose.js'
+import {
+  hitbox,
+  touchesTarget,
+  clearSegment,
+  flankRoute,
+} from './combat-space.js'
+import {
+  populateFloor,
+  populate,
+  position,
+  living,
+  sceneRandom,
+} from './monsters.js'
+import {
+  connectCharacter,
+  hasPartyTarget,
+  monsterPaths,
+  foe,
+  foes,
+  level,
+} from './character.js'
+import { staff, deskPositions, drawStaff } from './staff.js'
 import { setupPlay } from './play.js'
 import { setupChat } from './chat.js'
 // Outdoor units are metres. Indoor units are cells extracted from a drawing.
 // Both use the same two-to-one diamond projection and navigation controls.
 const $ = (selector) => document.querySelector(selector)
-const canvas = $('canvas'),
-  ctx = canvas.getContext('2d')
+if (window !== window.top) document.body.classList.add('pairedCampus')
+const canvas = $('canvas')
+let ctx = canvas.getContext('2d')
 const campus = await fetch('/campus.json').then((r) => r.json())
 const places = campus.places,
   mapped = places.filter((p) => p.shape)
@@ -96,25 +120,311 @@ const mask = document.createElement('canvas')
 mask.width = 1600
 mask.height = 1200
 const paint = mask.getContext('2d')
-paint.translate(800, 500)
+// Align each integer world point with the centre of its collision pixel.
+paint.translate(800.5, 500.5)
 paint.fill(path(campus.boundary))
 for (const place of mapped)
   if (place.height) {
     paint.globalCompositeOperation = 'destination-out'
-    paint.fill(path(place.shape))
+    const outline = path(place.shape)
+    paint.fill(outline)
+    // Reserve space for the boots along the entire wall, including corners.
+    paint.lineWidth = 1.6
+    paint.lineJoin = 'round'
+    paint.stroke(outline)
   }
+// Extra buildings are obstacles only. They have no game doors or board IDs.
+const detail = campus.detail
+for (const ring of [...detail.water, ...detail.structures]) {
+  const outline = path(ring)
+  paint.fill(outline)
+  paint.stroke(outline)
+}
+for (const [x, y] of detail.fountains) {
+  paint.beginPath()
+  paint.arc(x, y, 2, 0, Math.PI * 2)
+  paint.fill()
+}
 const outdoors = paint.getImageData(0, 0, 1600, 1200).data
-function open([x, y]) {
+// Reuse the scratch canvas after preserving the collision mask.
+paint.globalCompositeOperation = 'source-over'
+paint.clearRect(-801, -501, 1602, 1202)
+paint.lineCap = 'round'
+paint.lineWidth = 3
+for (const [foot, points] of campus.paths) if (foot) paint.stroke(path(points))
+for (const p of mapped)
+  if (p.id === 0 || p === redSquare) paint.fill(path(p.shape))
+const walkways = new Uint8Array(1600 * 1200)
+{
+  const pixels = paint.getImageData(0, 0, 1600, 1200).data
+  for (let i = 0; i < walkways.length; i++)
+    walkways[i] = pixels[i * 4 + 3] > 90 ? 1 : 0
+}
+function open(point) {
+  return grid
+    ? grid[Math.round(point[1])]?.[Math.round(point[0])] === '1'
+    : openOutside(point)
+}
+// An indoor player can preview the outdoor leg without changing floors.
+function openOutside([x, y]) {
   x = Math.round(x)
   y = Math.round(y)
-  return grid
-    ? grid[y]?.[x] === '1'
-    : x >= -800 &&
-        x < 800 &&
-        y >= -500 &&
-        y < 700 &&
-        outdoors[((y + 500) * 1600 + x + 800) * 4 + 3] > 180
+  return (
+    x >= -800 &&
+    x < 800 &&
+    y >= -500 &&
+    y < 700 &&
+    outdoors[((y + 500) * 1600 + x + 800) * 4 + 3] > 180
+  )
 }
+// Keep saved door indices stable. Rank reachable doors without reordering the data.
+const library = mapped.find((p) => p.name === 'Mortvedt Library')
+const primaryDoors = new Map()
+function primaryDoor(place) {
+  return primaryDoors.get(place)
+}
+// PLU has one physical forum kiosk. Buildings remain discussion categories.
+const forumSite = { center: [108, -125], approach: [104, -120] }
+const landmarks = []
+const furniture = detail.benches.map((center) => ({ type: 'bench', center }))
+function prepareLandmarks() {
+  const { center } = forumSite
+  if (!open(center)) throw Error('Red Square forum site is blocked')
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dy = -1; dy <= 1; dy++) {
+      outdoors[((center[1] + dy + 500) * 1600 + center[0] + dx + 800) * 4 + 3] =
+        0
+    }
+  landmarks.push({
+    place: redSquare,
+    center,
+    label: 'PLU Forum',
+    approach: nearest(forumSite.approach, true),
+  })
+}
+function drawStreetFurniture() {
+  if (scale < 1.5) return
+  for (const { type, center } of furniture) {
+    const [x, y] = screen(center)
+    if (x < -40 || x > width + 40 || y < -40 || y > height + 100) continue
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(scale, scale)
+    const metal = '#214539'
+    if (type === 'lamp') {
+      ellipse(0, 0, 1.1, 0.46, '#18322d59')
+      line(
+        [
+          [0, 0],
+          [0, -7],
+        ],
+        metal,
+        0.43,
+      )
+      line(
+        [
+          [0, -7],
+          [0, -8.8],
+        ],
+        metal,
+        1.7,
+      )
+      line(
+        [
+          [0, -7.2],
+          [0, -8.6],
+        ],
+        '#ffedb0',
+        1.13,
+      )
+      polygon(
+        [
+          [-1.3, -8.8],
+          [0, -10],
+          [1.3, -8.8],
+        ],
+        metal,
+      )
+      line(
+        [
+          [-0.65, -0.25],
+          [0.65, -0.25],
+        ],
+        metal,
+        0.55,
+      )
+    } else {
+      for (const t of [-1.6, 1.6])
+        line(
+          [
+            [t, t / 2],
+            [t, t / 2 - 2.8],
+          ],
+          metal,
+          0.45,
+        )
+      for (const z of [1, 1.5, 2.6]) {
+        line(
+          [
+            [-2.3, -1.15 - z],
+            [2.3, 1.15 - z],
+          ],
+          '#663f2e',
+          0.65,
+        )
+        line(
+          [
+            [-2.3, -1.32 - z],
+            [2.3, 0.98 - z],
+          ],
+          '#e0a568',
+          0.34,
+        )
+      }
+    }
+    ctx.restore()
+  }
+}
+
+function drawLandmarks() {
+  if (scale < 1.6) return
+  for (const { place, center, label } of landmarks) {
+    const [x, y] = screen(center)
+    if (x < -90 || x > width + 90 || y < 0 || y > height + 120) continue
+    const size = Math.min(1.45, scale / 5)
+
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(size, size)
+    ellipse(0, 0, 25, 7, '#173e3955')
+    const rect = (a, b, w, h, c) => {
+      ctx.fillStyle = c
+      ctx.fillRect(a, b, w, h)
+    }
+    const gold = '#ffda81',
+      dark = '#103837',
+      ivory = '#fff5cf'
+    for (const sign of [-1, 1]) {
+      rect(sign * 15 - 2, -42, 5, 43, '#543c2a')
+      rect(sign * 15 - 3, -5, 7, 6, dark)
+    }
+    rect(-25, -52, 50, 40, dark)
+    rect(-23, -50, 46, 36, gold)
+    rect(-21, -48, 42, 32, '#225454')
+    polygon(
+      [
+        [-29, -51],
+        [0, -60],
+        [29, -51],
+        [29, -48],
+        [-29, -48],
+      ],
+      dark,
+    )
+    line(
+      [
+        [-29, -51],
+        [0, -60],
+        [29, -51],
+      ],
+      gold,
+      2,
+    )
+    {
+      for (const s of [-1, 1]) {
+        polygon(
+          [
+            [s, -22],
+            [s, -39],
+            [s * 8, -42],
+            [s * 16, -41],
+            [s * 16, -24],
+            [s * 8, -25],
+          ],
+          ivory,
+        )
+        for (const v of [-36, -32, -28])
+          line(
+            [
+              [s * 4, v],
+              [s * 9, v - 2],
+              [s * 13, v - 1],
+            ],
+            '#99724a',
+            1,
+          )
+      }
+      rect(8, -42, 4, 10, '#c86641')
+    }
+    ctx.restore()
+    const close = distance(center, player) < 15
+    const caption = (close ? 'B · ' : '') + label
+    ctx.save()
+    ctx.font = 'bold 12px system-ui'
+    ctx.textAlign = 'center'
+    const w = ctx.measureText(caption).width + 22
+    const [px, py] = screen(player)
+    const top = Math.min(
+      y - 62 * size - 28 - (scale < 4.5 ? 36 : 0),
+      Math.abs(px - x) < w / 2 + 15 ? py - 88 : Infinity,
+    )
+    if (scale >= 2.7 || close) {
+      if (scale < 4.5)
+        line(
+          [
+            [x, top + 25],
+            [x, y - 60 * size],
+          ],
+          dark,
+          1.5,
+        )
+      ctx.beginPath()
+      ctx.roundRect(x - w / 2, top, w, 25, 6)
+      ctx.fillStyle = '#123232'
+      ctx.fill()
+      ctx.strokeStyle = gold
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = ivory
+      ctx.fillText(caption, x, top + 17)
+      gateHits.unshift({
+        place,
+        board: true,
+        center: [x, top + 12],
+        halfWidth: w / 2,
+        halfHeight: 15,
+      })
+    }
+    ctx.restore()
+    gateHits.unshift({
+      place,
+      board: true,
+      center: [x, y - 30 * size],
+      halfWidth: Math.max(21, 29 * size),
+      halfHeight: Math.max(21, 30 * size),
+    })
+  }
+}
+function localBoard() {
+  if (grid) return selected
+  return nearbyGate?.place || selected
+}
+function showDoorChecks() {
+  if (!showRoutes || grid || scale < 1) return
+  for (const { door } of entrances) {
+    const [a, b, c] = [door.wall, door.step, door.spawn].map(screen)
+    const color = door.recorded ? '#59ecff' : '#ffad46'
+    line([a, b, c], '#123431', 5)
+    line([a, b, c], color, 2)
+    for (const point of [a, b, c]) {
+      ellipse(...point, 5, 5, '#123431')
+      ellipse(...point, 3, 3, color)
+    }
+  }
+  const [x, y] = screen(player)
+  ellipse(x, y, scale * 1.15, scale * 0.575, '#58ffe3aa')
+}
+
 function nearest(point, clearance = false) {
   const [x, y] = point.map(Math.round)
   for (let radius = 0; radius < 200; radius++) {
@@ -162,13 +472,23 @@ function resize() {
 // The same campus seed keeps trees stable across zoom and pan.
 let seed = 1890
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const treeExclusions = [
+  ...campus.green,
+  ...detail.parking,
+  ...campus.paths.map(([, points]) => points),
+].map(path)
+paint.lineWidth = 7
 const trees = []
 for (let i = 0; i < 2000; i++) {
   const p = [random() * 1300 - 670, random() * 960 - 380]
   if (!open(p) || mapped.some((b) => distance(p, b.center) < 34)) continue
+  const tx = p[0] + 800.5,
+    ty = p[1] + 500.5
   if (
-    campus.green.some((poly) =>
-      paint.isPointInPath(path(poly), p[0] + 800, p[1] + 500),
+    treeExclusions.some((shape, i) =>
+      i < campus.green.length + detail.parking.length
+        ? paint.isPointInPath(shape, tx, ty)
+        : paint.isPointInStroke(shape, tx, ty),
     )
   )
     continue
@@ -232,6 +552,38 @@ function drawTree(tree) {
       )
     }
 }
+// Roof colours hint at building use. Gold edging identifies the selection.
+function roofColor(name) {
+  if (/Residence Hall|House/.test(name)) return '#bd6544'
+  if (/Gymnasium|Pool|Auditorium/.test(name)) return '#788953'
+  if (/Arts|Music|Library/.test(name)) return '#427777'
+  return '#748990'
+}
+// Anchor seams to the surface so they stay still while the camera follows.
+function surfaceDetail(outline, plaza = false) {
+  if (scale < 2.4) return
+  const [[left, right], [top, bottom]] = bounds(outline)
+  if (right < 0 || bottom < 0 || left > width || top > height) return
+  ctx.save()
+  ctx.clip(path(outline))
+  const spacing = (plaza ? 2.2 : 1.45) * scale
+  const span = right - left
+  for (const slope of plaza ? [-0.5, 0.5] : [0.5]) {
+    const seams = new Path2D()
+    for (let y = top - span / 2; y < bottom + span / 2; y += spacing) {
+      seams.moveTo(left, y)
+      seams.lineTo(right, y + span * slope)
+    }
+    ctx.strokeStyle = plaza ? '#70362852' : '#102e3538'
+    ctx.lineWidth = Math.min(2, scale * 0.13)
+    ctx.stroke(seams)
+    ctx.translate(0, ctx.lineWidth)
+    ctx.strokeStyle = '#fff5cf40'
+    ctx.stroke(seams)
+    ctx.translate(0, -ctx.lineWidth)
+  }
+  ctx.restore()
+}
 function building(p) {
   const base = p.shape.map(screen),
     h = p.height * scale * 1.45
@@ -243,10 +595,17 @@ function building(p) {
   if (
     p.doors?.some(
       (door) =>
-        distance(door.step, player) < 10 && project(door.normal)[1] <= 0,
+        distance(door.step, player) < 21 && project(door.normal)[1] <= 0,
     )
-  )
-    ctx.globalAlpha = 0.32
+  ) {
+    // Lower the roof to its footprint. The player remains on visible ground.
+    polygon(base, '#8baba0', '#ffdf9b', 2)
+    surfaceDetail(base)
+    const hit = path(base)
+    faces.push({ p, hit, roof: hit, base: hit })
+    ctx.restore()
+    return
+  }
   const chosen = p === selected
   polygon(
     base.map(([x, y]) => [x - h * 0.3, y + h * 0.12]),
@@ -282,26 +641,38 @@ function building(p) {
           )
         )
           continue
+        const arch = scale >= 3 && level === 0
+        const pane = arch
+          ? [
+              at(0.2, 1.3),
+              at(0.77, 1.3),
+              at(0.77, 3.55),
+              at(0.69, 4),
+              at(0.49, 4.25),
+              at(0.28, 4),
+              at(0.2, 3.55),
+            ]
+          : [at(0.2, 1.3), at(0.77, 1.3), at(0.77, 4.2), at(0.2, 4.2)]
         polygon(
-          [at(0.2, 1.3), at(0.77, 1.3), at(0.77, 4.2), at(0.2, 4.2)],
+          pane,
           light ? '#436b6d' : '#304c51',
+          scale >= 3 ? '#593e31' : null,
+          0.16 * scale,
         )
+        if (scale >= 3) {
+          line([at(0.49, 1.3), at(0.49, 4.15)], '#b6d4ca', scale * 0.13)
+          line([at(0.2, 3.25), at(0.77, 3.25)], '#b6d4ca', scale * 0.13)
+        }
         line([at(0.15, 1.3), at(0.82, 1.3)], '#ffe2ac', scale * 0.5)
       }
   }
-  const color = chosen
-    ? '#ffda76'
-    : p.id % 3 === 0
-      ? '#75988b'
-      : p.id % 3 === 1
-        ? '#64867e'
-        : '#dfccab'
   polygon(
     roof,
-    color,
-    chosen ? '#fff5b5' : '#fff1ce',
-    Math.min(3, scale * 0.85),
+    roofColor(p.name),
+    chosen ? '#ffdc76' : '#fff1ce',
+    chosen ? Math.max(2, Math.min(5, scale)) : Math.min(3, scale * 0.85),
   )
+  surfaceDetail(roof)
   const hit = new Path2D(path(roof))
   for (const { a, b, topA, topB } of sides)
     hit.addPath(path([a, b, topB, topA, a]))
@@ -322,30 +693,758 @@ function outside() {
   ctx.clip(island)
   for (const patch of campus.green)
     polygon(patch.map(screen), '#90bd73', '#a9d27f', scale)
+  for (const lot of detail.parking)
+    polygon(lot.map(screen), '#b5bfc2', '#d9e0db', 1)
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
-  for (const [foot, points] of campus.paths)
+  for (const [foot, points] of campus.paths) {
+    if (scale >= 2)
+      line(
+        points.map(screen),
+        foot ? '#b5a884' : '#839886',
+        (foot ? 3.3 : 6.5) * scale,
+      )
     line(
       points.map(screen),
       foot ? '#f2e8ca' : '#afb6a5',
       Math.max(1, (foot ? 2.8 : 6) * scale),
     )
+  }
+  if (scale >= 2) {
+    ctx.save()
+    ctx.setLineDash([scale * 0.38, scale * 0.68])
+    for (const run of detail.steps) line(run.map(screen), '#86694e', 3 * scale)
+    ctx.restore()
+    for (const point of detail.crossings) {
+      const [x, y] = screen(point)
+      for (let k = -2; k <= 2; k++)
+        line(
+          [
+            [x + (k - 1) * scale, y - scale * 0.6],
+            [x + (k + 1) * scale, y + scale * 0.6],
+          ],
+          '#fdf6dc',
+          scale * 0.36,
+        )
+    }
+  }
+  for (const pond of detail.water)
+    polygon(pond.map(screen), '#5caac4', '#d1f0ed', scale * 0.55)
+  for (const point of detail.fountains) {
+    const [x, y] = screen(point)
+    ellipse(x, y, 3 * scale, 1.5 * scale, '#f4e3bb')
+    ellipse(x, y, 2.5 * scale, 1.2 * scale, '#448aaa')
+    line(
+      [
+        [x, y],
+        [x, y - 3 * scale],
+      ],
+      '#dbffff',
+      scale * 0.6,
+    )
+  }
+  for (const ring of detail.structures) {
+    const base = ring.map(screen)
+    const [[l, r], [t, b]] = bounds(base)
+    if (r < 0 || l > width || b < 0 || t > height + 5 * scale) continue
+    const roof = base.map(([x, y]) => [x, y - 4 * scale])
+    polygon(base, '#837965')
+    for (let i = 1; i < base.length; i++)
+      polygon([base[i - 1], base[i], roof[i], roof[i - 1]], '#978a77')
+    polygon(roof, '#9eaaa1', '#e9ead6', 1)
+  }
   for (const p of mapped.filter((p) => !p.height)) {
     const plaza = p === redSquare || p.id === 0
+    const outline = p.shape.map(screen)
     polygon(
-      p.shape.map(screen),
+      outline,
       plaza ? '#cd8060' : '#82b076',
       p === selected ? '#ffd858' : '#f4edd1',
       p === selected ? 3 : 1,
     )
+    if (plaza) surfaceDetail(outline, true)
+    else if (scale >= 1.5) {
+      ctx.save()
+      ctx.clip(path(outline))
+      const [[a, b], [c, d]] = bounds(outline)
+      for (let u = a; u < b; u += 18 * scale) {
+        ctx.fillStyle = '#235e3324'
+        ctx.fillRect(u, c, 9 * scale, d - c)
+      }
+      ctx.restore()
+    }
   }
   ctx.restore()
   for (const item of scenery) item.size ? drawTree(item) : building(item)
 }
 // The boots meet the ground at the player's world position. The shadow stays
 // inside the same radius reserved by the collision generator.
+let running = false
 let stride = 0,
-  facing = 1
+  facing = 1,
+  heading = 2,
+  idleFrame = 0,
+  lastIdle = 0,
+  waveUntil = 0
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const hero = new Image(),
+  partner = new Image()
+hero.src = '/cast/player.png'
+partner.src = '/cast/partner.png'
+hero.onload = partner.onload = () => {
+  if (player) redraw()
+}
+let showHitboxes = false
+let companion = null,
+  desks = [],
+  staffHits = []
+const actions = {
+  jump: { elapsed: 0, duration: 0.64 },
+  attack: { elapsed: 0, duration: 0.42 },
+}
+// Persistent scene populations are independent of attack input. Re-entering a
+// room reuses its creatures and their respawn clocks for this game session.
+const populations = new Map()
+let population,
+  encounter = null,
+  chosen = null,
+  monsterHits = []
+const bossSheets = new Map()
+const currentArea = () => (grid ? floorLayer.nav.area(player) : 0)
+function monsterKey(m) {
+  return (sheet?.slug || 'campus') + '-' + m.id
+}
+function available(m, time = Date.now()) {
+  if (!m || m.zone !== currentArea()) return false
+  m.until = character?.respawns?.[monsterKey(m)] || 0
+  return living(m, time)
+}
+function closestMonster() {
+  if (!population || !player) return null
+  const time = Date.now()
+  const nearest = (list) => {
+    let best = null,
+      shortest = Infinity
+    for (const m of list) {
+      if (!available(m, time)) continue
+      const d = distance(player, m.home)
+      if (d < shortest) {
+        best = m
+        shortest = d
+      }
+    }
+    return best
+  }
+  return (
+    nearest(population.near(player, grid ? 40 : 80)) ||
+    nearest(population.homes)
+  )
+}
+function targetMonster() {
+  if (
+    encounter?.monster &&
+    encounter.layer === grid &&
+    available(encounter.monster)
+  )
+    return encounter.monster
+  return available(chosen) ? chosen : closestMonster()
+}
+function patrolPoint(m, time) {
+  return (
+    character?.anchors?.[monsterKey(m)] ||
+    (reducedMotion.matches ? m.home : position(m, time))
+  )
+}
+function beginEncounter(targetId) {
+  const monster = population?.homes.find((m) => monsterKey(m) === targetId)
+  if (!monster) return
+  clearInput()
+  stopGuide()
+  pendingDoor = null
+  const point = patrolPoint(monster, Date.now())
+  const end = point.map(Math.round)
+  // Both path planners return destination first. Trim only the final stretch
+  // that is within melee range and has an unobstructed line of sight.
+  const path = grid
+    ? floorLayer.nav.plan(player, end)
+    : planOutside(player, end)
+  if (!path?.length) {
+    encounter = { failed: true, targetId }
+    return
+  }
+  const { reach } = hitbox(monster.kind, !!grid)
+  let cut = 0
+  for (let i = 1; i < path.length && distance(point, path[i]) <= reach; i++) {
+    if (!clearSegment(path[i], point, open)) break
+    cut = i
+  }
+  // Approach on the existing route, then step sideways into a clear lane.
+  let entry = cut
+  while (
+    entry + 1 < path.length &&
+    distance(path[entry + 1], point) < reach * 1.8
+  )
+    entry++
+  const approach = flankRoute({
+    from: path[entry],
+    target: point,
+    kind: monster.kind,
+    inside: !!grid,
+    project,
+    inverse,
+    open,
+  })
+  route = approach
+    ? [...approach.reverse(), ...path.slice(entry)]
+    : path.slice(cut)
+  encounter = {
+    targetId,
+    variant: monster.kind,
+    monster,
+    point,
+    step: route[0],
+    path: route,
+    layer: grid,
+  }
+  chosen = null
+  tracking = true
+  camera = project(player)
+  scale = grid ? 12 : 5
+  redraw()
+}
+const bodies = Object.fromEntries(
+  Object.entries(monsterPaths).map(([key, d]) => [key, new Path2D(d)]),
+)
+function drawCreature(kind) {
+  ctx.fillStyle =
+    { bat: '#e68fb7', wisp: '#86e6fd', shard: '#bdabff', mimic: '#ffbf6b' }[
+      kind
+    ] || '#9adeb6'
+  ctx.lineWidth = 3
+  ctx.strokeStyle = '#183337'
+  ctx.fill(bodies[kind])
+  ctx.stroke(bodies[kind])
+  ctx.fillStyle = '#112b32'
+  ctx.fill(bodies.face)
+}
+function drawBoss(kind, side, hit = 0) {
+  if (!bossSheets.has(kind)) {
+    const img = new Image()
+    img.onload = () => redraw()
+    img.src = '/cast/' + kind + '.png'
+    bossSheets.set(kind, img)
+  }
+  const img = bossSheets.get(kind)
+  if (!img.naturalWidth) return
+  ctx.save()
+  ctx.scale(-side, 1)
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(
+    img,
+    (hit ? Math.min(3, Math.floor(hit * 4)) : idleFrame) * 256,
+    hit ? 352 : 0,
+    256,
+    176,
+    -128,
+    -176,
+    256,
+    176,
+  )
+  ctx.restore()
+}
+function addWildlife(actors) {
+  monsterHits = []
+  if (!population) return
+  const now = Date.now()
+
+  const center = inverse(camera)
+  const radius = (Math.hypot(width, height) * 1.6) / scale + 24
+  const candidates =
+    radius > (grid ? 170 : 420)
+      ? population.homes
+      : population.near(center, radius)
+  for (const m of candidates) {
+    if (m === encounter?.monster || !available(m, now)) continue
+    const point = patrolPoint(m, now)
+    const [x, y] = screen(point)
+    if (x < -45 || x > width + 45 || y < 0 || y > height + 95) continue
+    const boss = m.kind.startsWith('boss-')
+    const k = Math.min(1, scale / (grid ? 12 : 5))
+    if (k < 0.35) {
+      ellipse(x, y, boss ? 4 : 2, boss ? 4 : 2, boss ? '#ffbf42' : '#79274d')
+      continue
+    }
+    const size = boss ? 82 : 36
+    actors.push({
+      point,
+      draw: () => {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(k, k)
+        if (distance(player, point) < (grid ? 2 : 4)) ctx.globalAlpha = 0.46
+        ellipse(0, 0, boss ? 20 : 15, 5, '#46273866')
+        const bob = reducedMotion.matches
+          ? 0
+          : Math.sin(now * 0.004 + m.phase) * 2
+        ctx.translate(0, bob)
+        if (boss) drawBoss(m.kind, x > screen(player)[0] ? 1 : -1)
+        else {
+          ctx.scale(0.58, 0.58)
+          ctx.translate(-32, -64)
+          drawCreature(m.kind)
+        }
+        ctx.restore()
+        monsterHits.push({
+          m,
+          x,
+          y,
+          w: Math.max(14, (boss ? 32 : 19) * k),
+          h: size * k,
+        })
+      },
+    })
+  }
+}
+function inReach() {
+  return (
+    encounter &&
+    !encounter.failed &&
+    encounter.layer === grid &&
+    encounter.path === route &&
+    !route.length &&
+    distance(player, encounter.step) < 0.1 &&
+    touchesTarget(player, encounter.point, encounter.variant, !!grid) &&
+    clearSegment(player, encounter.point, open)
+  )
+}
+function leaveEncounter() {
+  if (!encounter) return
+  if (encounter.path === route) route = []
+  if (companion?.flank) {
+    const c = companion
+    delete c.flank
+    // Resume following from the actual flank, even if combat ended mid-step.
+    const back = grid
+      ? floorLayer.nav.plan(c.point, player)
+      : planOutside(c.point, player)
+    c.path = back?.reverse() || []
+    c.path.push([...player])
+    c.length = c.path.reduce(
+      (sum, p, i) => sum + distance(i ? c.path[i - 1] : c.point, p),
+      0,
+    )
+  }
+  encounter = null
+  redraw()
+}
+function drawOpponent() {
+  const [x, y] = screen(encounter.point)
+  const kind = foe(encounter)
+  const boss = kind.startsWith('boss')
+  const hit = actions.attack.elapsed / actions.attack.duration
+  const recoil = reducedMotion.matches ? 0 : Math.sin(Math.PI * hit)
+  const side = x >= screen(player)[0] ? 1 : -1
+  ctx.save()
+  ctx.translate(x, y)
+  ellipse(0, 0, 19, 6, '#702d36aa')
+  ctx.strokeStyle = '#a63939'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.ellipse(0, 0, boss ? 26 : 21, 8, 0, 0, 2 * Math.PI)
+  ctx.stroke()
+  ctx.translate(side * recoil * 8, -recoil * 4)
+  if (boss) drawBoss(kind, side, hit)
+  else {
+    ctx.save()
+    ctx.scale(0.72, 0.72)
+    ctx.translate(-32, -62)
+    drawCreature(kind)
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+let character, sendCharacter
+function perform(name, automatic = false) {
+  const action = actions[name]
+  if (action.elapsed || $('dialog[open]:not(#characterPanel)')) return
+  if (name === 'attack' && !automatic) {
+    if (!character || character.status !== 'manual') return
+    sendCharacter('attack')
+    return
+  }
+  action.elapsed = 0.001
+  $('#' + name).classList.add('active')
+  // The overview replaces sprites with markers. Return to character scale.
+  if (scale <= (grid ? 3 : 1)) focusPlayer()
+  else redraw()
+}
+for (const name of Object.keys(actions))
+  $('#' + name).onclick = () => perform(name)
+function resetParty() {
+  encounter = chosen = null
+  companion = null
+  stride = 0
+  for (const [name, action] of Object.entries(actions)) {
+    action.elapsed = 0
+    $('#' + name).classList.remove('active')
+  }
+}
+function advanceActions(dt) {
+  let changed = false
+  for (const [name, action] of Object.entries(actions)) {
+    if (!action.elapsed) continue
+    changed = true
+    action.elapsed += dt
+    if (action.elapsed >= action.duration) {
+      action.elapsed = 0
+      $('#' + name).classList.remove('active')
+    }
+  }
+  return changed
+}
+let playerPose
+function sprite(image, size, direction, phase) {
+  let rise = 0, lunge = 0
+  const walking = phase && !reducedMotion.matches
+  let frame = walking ? Math.floor(phase) % 4 : idleFrame
+  let row = walking ? 1 : 0
+  if (walking && (image === partner ? companion?.sprinting : running)) {
+    // The player sheet has three run poses. The partner has four.
+    row = image === hero ? 4 : 3
+    frame = Math.floor(phase) % (image === hero ? 3 : 4)
+  }
+  if (image === hero || image === partner) {
+    const { jump, attack } = actions
+    if (jump.elapsed) {
+      const t = jump.elapsed / jump.duration
+      // Keep the shadow and collision point on the ground during takeoff and landing.
+      const air = Math.max(0, Math.min(1, (t - 0.1) / 0.78))
+      const lift = 4 * air * (1 - air)
+      rise = lift * (reducedMotion.matches ? 12 : 112)
+      ctx.translate(0, -size * rise)
+      row = image === hero ? 3 : 4
+      frame = t < 0.1 ? 0 : t < 0.48 ? 1 : t < 0.88 ? 2 : 3
+    }
+    if (attack.elapsed && (image === hero || character?.combo)) {
+      const t = attack.elapsed / attack.duration
+      row = 2
+      frame = Math.min(3, Math.floor(t * 4))
+      if (!reducedMotion.matches) {
+        lunge = (image === partner ? -direction : direction) * 22 * Math.sin(Math.PI * t)
+        ctx.translate(size * lunge, 0)
+        if (image === hero && t > 0.16 && t < 0.84) {
+          ctx.save()
+          ctx.scale(direction * size, size)
+          ctx.lineCap = 'round'
+          ctx.strokeStyle = '#ffda85'
+          ctx.lineWidth = 7
+          ctx.beginPath()
+          ctx.arc(0, -78, 82, -1.05, -1.05 + (2.05 * (t - 0.16)) / 0.68)
+          ctx.stroke()
+          ctx.restore()
+        }
+      }
+    }
+  }
+  ctx.save()
+  // Capture the exact pose selected for this draw, including combined jump attacks.
+  if (image === hero) playerPose = {row, frame, direction, rise, lunge}
+  // The partner faces left on foot but right when casting.
+  ctx.scale(
+    size * (image === partner && row === 2 ? -direction : direction),
+    size,
+  )
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(image, frame * 256, row * 176, 256, 176, -128, -176, 256, 176)
+  ctx.restore()
+}
+// Only pick an offset on arrival. After that the partner follows the actual
+// route, keeping a measured length of path between the two characters.
+function startCompanion() {
+  const gap = grid ? 5 : 10
+  for (const radius of [gap, gap * 0.7, gap * 0.4]) {
+    for (const [x, y] of [
+      [1, -1],
+      [-1, 1],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [-1, -1],
+    ]) {
+      const point = [player[0] + x * radius, player[1] + y * radius]
+      if (
+        grid &&
+        (distance(point, sheet.exit.step) < 4 ||
+          desks.some((d) => distance(d.point, point) < 3))
+      )
+        continue
+      if (!grid && landmarks.some((sign) => distance(sign.center, point) < 8))
+        continue
+      const length = distance(point, player)
+      let clear = true
+      for (let i = 0; i < length; i += 0.25) {
+        if (!open(point.map((v, k) => v + ((player[k] - v) * i) / length))) {
+          clear = false
+          break
+        }
+      }
+      if (clear)
+        return {
+          point,
+          path: [[...player]],
+          length,
+          gap: length,
+          moving: false,
+          phase: 0,
+          direction: project(player)[0] >= project(point)[0] ? 1 : -1,
+        }
+    }
+  }
+  return {
+    point: [...player],
+    path: [[...player]],
+    length: 0,
+    gap,
+    moving: false,
+    phase: 0,
+    direction: 1,
+  }
+}
+// Keep collision-tested substeps, including bends crossed within one frame.
+function recordStep(point) {
+  const c = companion
+  if (!c || c.flank) return
+  const step = distance(c.path.at(-1), point)
+  if (step > 0) {
+    c.path.push(point)
+    c.length += step
+  }
+}
+function updateCompanion(dt) {
+  const c = (companion ??= startCompanion())
+  if (
+    encounter?.point &&
+    !encounter.formationChecked &&
+    encounter.layer === grid &&
+    distance(player, encounter.point) <
+      hitbox(encounter.variant, !!grid).reach * 2
+  ) {
+    encounter.formationChecked = true
+    const path = flankRoute({
+      from: c.point,
+      target: encounter.point,
+      hero: encounter.step,
+      kind: encounter.variant,
+      inside: !!grid,
+      project,
+      inverse,
+      open: (p) =>
+        open(p) &&
+        !desks.some((d) => distance(p, d.point) < 2) &&
+        (grid || !landmarks.some((l) => distance(l.center, p) < 6)),
+    })
+    if (path) {
+      c.flank = true
+      c.path = path
+      c.length = path.reduce(
+        (sum, p, i) => sum + distance(i ? path[i - 1] : c.point, p),
+        0,
+      )
+    }
+  }
+  if (!c.flank) {
+    const step = distance(c.path.at(-1), player)
+    if (step > 3) {
+      companion = startCompanion()
+      return true
+    }
+    if (step > 0.03) {
+      c.path.push([...player])
+      c.length += step
+    }
+  }
+  const excess = c.length - (c.flank ? 0 : c.gap)
+  const wasMoving = c.moving
+  c.moving = false
+  if (excess < 0.02) {
+    c.sprinting = false
+    if (encounter?.point)
+      c.direction =
+        Math.sign(project(encounter.point)[0] - project(c.point)[0]) ||
+        c.direction
+    return wasMoving
+  }
+  // Slow down near the stopping point. Never skip a corner to catch up.
+  let budget = Math.min(excess, dt * Math.min(64, excess * 12))
+  const before = c.point
+  while (budget > 0 && c.path.length) {
+    const next = c.path[0],
+      d = distance(c.point, next)
+    if (d <= budget) {
+      c.point = c.path.shift()
+      budget -= d
+      c.length -= d
+    } else {
+      c.point = c.point.map((v, k) => v + ((next[k] - v) * budget) / d)
+      c.length -= budget
+      budget = 0
+    }
+  }
+  const travel = distance(before, c.point)
+  if (travel > 0.001) {
+    const dx = project(c.point)[0] - project(before)[0]
+    if (Math.abs(dx) > 0.001) c.direction = Math.sign(dx)
+    // Use the partner's own pace so it can finish a run after Shift is released.
+    const pace = travel / Math.max(dt, 0.001)
+    c.sprinting = pace > (c.sprinting ? 27 : 31)
+    c.phase = (c.phase + travel * (c.sprinting ? 0.3 : 0.36)) % 4
+    c.moving = true
+  }
+  return wasMoving || c.moving
+}
+function drawParty() {
+  staffHits = []
+  const actors = [{ point: player, draw: () => playerIcon() }]
+  addWildlife(actors)
+  if (encounter?.point && encounter.layer === grid && character)
+    actors.push({ point: encounter.point, draw: drawOpponent })
+  const c = (companion ??= startCompanion())
+  const point = c.point
+  if (point && partner.naturalWidth && scale > (grid ? 3 : 1)) {
+    actors.push({
+      point,
+      draw: () => {
+        const [x, y] = screen(point)
+        ctx.save()
+        ctx.translate(x, y)
+        const [px, py] = screen(player)
+        // Keep the player readable during a tight reversal.
+        const separation = Math.hypot(x - px, (y - py) * 0.65)
+        ctx.globalAlpha = Math.min(1, 0.22 + separation / 48)
+        ellipse(0, 0, 11, 4, '#15333660')
+        sprite(
+          partner,
+          grid ? Math.min(0.56, scale * 0.038) : 0.35,
+          -c.direction,
+          c.moving ? c.phase + 0.001 : 0,
+        )
+        ctx.restore()
+      },
+    })
+  }
+  for (const desk of desks)
+    actors.push({
+      point: desk.point,
+      draw: () => {
+        const [x, y] = screen(desk.point)
+        if (scale < 3) return
+        ctx.save()
+        ctx.translate(x, y)
+        const k = Math.min(1.3, scale / 12)
+        ctx.scale(k, k)
+        ellipse(0, 0, 11, 4, '#18372560')
+        drawStaff(ctx, desks.indexOf(desk))
+        ctx.restore()
+        staffHits.push({ x, y, h: 58 * k, desk })
+      },
+    })
+  actors.sort((a, b) => screen(a.point)[1] - screen(b.point)[1])
+  for (const actor of actors) actor.draw()
+  if (showHitboxes && encounter?.point) drawHitboxes(point)
+  drawNameplates(point)
+}
+function drawHitboxes(ally) {
+  const box = hitbox(encounter.variant, !!grid)
+  ctx.save()
+  function ring(point, r, color, dashed = false) {
+    ctx.beginPath()
+    const [x, y] = screen(point)
+    ctx.ellipse(
+      x,
+      y,
+      r * scale * (overhead ? 1 : Math.SQRT2),
+      r * scale * (overhead ? 1 : Math.SQRT1_2),
+      0,
+      0,
+      Math.PI * 2,
+    )
+    ctx.setLineDash(dashed ? [5, 4] : [])
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+  ring(encounter.point, box.target, '#de2447')
+  ring(player, box.body, '#ffdf52')
+  ring(ally, box.body, '#29e8ff')
+  for (const p of [player, ally]) ring(p, box.body + box.swing, '#163636', true)
+  ctx.restore()
+}
+// Nameplates use screen pixels so zoom never makes the type unreadable.
+function drawNameplates(buddy) {
+  if (scale <= (grid ? 3 : 1)) return
+  const [x, y] = screen(player)
+  const t = actions.jump.elapsed / actions.jump.duration
+  const air = Math.max(0, Math.min(1, (t - 0.1) / 0.78))
+  const lift = 4 * air * (1 - air) * (reducedMotion.matches ? 12 : 112)
+  const heroSize = grid
+    ? Math.min(1.65, scale * (overhead ? 0.105 : 0.14)) * 0.34
+    : 0.34
+  let heroBottom = y - (172 + lift) * heroSize - 6
+  const buddySize = grid ? Math.min(0.56, scale * 0.038) : 0.35
+  if (buddy && partner.naturalWidth) {
+    const [bx, by] = screen(buddy)
+    if (Math.abs(bx - x) < 74 && by > heroBottom - 30)
+      heroBottom = Math.min(heroBottom, by - (142 + lift) * buddySize - 6)
+  }
+  ctx.save()
+  ctx.font = 'bold 12px system-ui'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  function plate(label, cx, bottom, primary) {
+    const w = Math.ceil(ctx.measureText(label).width) + 20
+    const h = 27
+    const left = Math.round(cx - w / 2),
+      top = Math.round(bottom - h)
+    ctx.fillStyle = '#0b2527f2'
+    ctx.strokeStyle = primary ? '#ffd576' : '#98d9c5'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.roundRect(left + 0.5, top + 0.5, w, h, 7)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = primary ? '#fff4ce' : '#c2f5e6'
+    ctx.fillText(label, left + w / 2, top + 11)
+    const member = character?.party?.[primary ? 0 : 1]
+    if (member) {
+      ctx.fillStyle = '#49605b'
+      ctx.fillRect(left + 8, top + 20, w - 15, 3)
+      ctx.fillStyle = member.hp <= member.maxHp / 4 ? '#ff947f' : '#80e1b9'
+      ctx.fillRect(left + 8, top + 20, ((w - 15) * member.hp) / member.maxHp, 3)
+    }
+    return w
+  }
+  const label = character ? 'Player  ·  Lv ' + level(character) : 'Player'
+  const w = plate(label, x, heroBottom, true)
+  if (buddy && partner.naturalWidth) {
+    const [bx, by] = screen(buddy)
+    let bottom = by - (142 + lift) * buddySize - 6
+    const clearance = (w + ctx.measureText('Mop Tamer').width + 20) / 2 + 5
+    if (Math.abs(bx - x) < clearance && by > y + 25 && bottom < y + 14)
+      bottom = heroBottom - 31
+    // Keep the follower label above both heads on tight turns.
+    if (
+      Math.abs(bx - x) < clearance &&
+      bottom > heroBottom - 30 &&
+      bottom < y + 20
+    )
+      bottom = heroBottom - 31
+    plate('Mop Tamer', bx, bottom, false)
+  }
+  ctx.restore()
+}
 function playerIcon(point = player, tag = null) {
   const [x, y] = screen(point)
   if (tag && (x < -30 || x > width + 30 || y < 0 || y > height + 80)) return
@@ -384,7 +1483,16 @@ function playerIcon(point = player, tag = null) {
     ctx.lineWidth = 2
     ctx.stroke()
   }
-  ctx.scale(size * facing, size)
+  if (!tag && hero.naturalWidth && size > 0.3) {
+    sprite(hero, size * 0.34, facing, stride * (grid ? 0.85 : 0.63))
+    ctx.restore()
+    return
+  }
+  ctx.scale(size * (tag ? 1 : facing), size)
+  const rear = !tag && heading < 0
+  const profile = !tag && heading === 0
+  const straight = !tag && Math.abs(heading) === 2
+  const swing = tag ? 0 : Math.sin(stride) * 3
   const bob = tag ? 0 : Math.abs(Math.sin(stride))
   const block = (x, y, w, h, c) => {
     ctx.fillStyle = c
@@ -392,28 +1500,37 @@ function playerIcon(point = player, tag = null) {
   }
   for (const side of [-1, 1]) {
     const lift = tag ? 0 : Math.max(0, side * Math.sin(stride)) * 3
-    const left = side * 3.4 - 2.4
+    const left = side * (3.4 + (profile ? swing : 0)) - 2.4
     block(left, -12 - lift, 4.8, 10, '#283947')
     block(left - 0.3, -4 - lift, 5.9, 3.5, '#51382e')
     block(left - 0.3, -1.6 - lift, 5.9, 1.3, '#fff2cd')
   }
-  ctx.translate(0, -bob * 1.6)
+  ctx.translate(0, -bob * 1.6 - (!tag && !stride && idleFrame ? 0.8 : 0))
   block(-7, -23, 14, 13, '#c66b1a')
   block(-5, -22, 12, 10, tag ? '#59caf8' : '#ffbf32')
   block(0, -21, 1, 10, '#ffeb98')
-  block(-9, -21, 4, 9, '#d88921')
-  block(7, -21, 3, 9, '#ffcb46')
-  block(-9, -13, 4, 3, '#e6a16f')
-  block(7, -13, 3, 3, '#ffd19b')
+  const wave = !tag && performance.now() < waveUntil
+  block(-9, -21 + swing, 4, 9, '#d88921')
+  block(7, wave ? -27 : -21 - swing, 3, 9, '#ffcb46')
+  block(-9, -13 + swing, 4, 3, '#e6a16f')
+  block(7, wave ? -29 : -13 - swing, 3, 3, '#ffd19b')
+  if (rear) {
+    block(straight ? -6 : -7, -21, 11, 10, '#244b43')
+    block(-5, -20, 9, 5, '#46836d')
+    block(-2, -17, 3, 3, '#ffda70')
+  }
   block(-7, -34, 15, 13, '#603d31')
-  block(-4, -32, 12, 11, '#ffce94')
-  block(-6, -29, 3, 4, '#efa86c')
-  block(-1, -29, 2, 3, '#302e2a')
-  block(5, -29, 2, 3, '#302e2a')
-  block(2, -24, 3, 1, '#a75038')
+  if (!rear) {
+    const shift = straight ? -2 : profile ? 3 : 0
+    block(-4 + shift, -32, 12 - shift, 11, '#ffce94')
+    block(-6 + shift, -29, 3, 4, '#efa86c')
+    if (!profile) block(-1 + shift, -29, 2, 3, '#302e2a')
+    block(profile ? 6 : 5 + shift, -29, 2, 3, '#302e2a')
+    block(profile ? 6 : 2 + shift, -24, 3, 1, '#a75038')
+  } else block(-5, -25, 10, 3, '#462c24')
   block(-8, -37, 16, 6, '#175243')
   block(-5, -39, 11, 3, '#267057')
-  block(-8, -33, 19, 3, '#113f36')
+  block(straight ? -9 : -8, -33, straight ? 18 : 19, 3, '#113f36')
   block(1, -37, 3, 3, '#ffda70')
   ctx.restore()
   // At map scale use a locator above the player instead of oversized feet.
@@ -451,12 +1568,17 @@ function labels() {
     'Xavier Hall',
     'Foss Field',
   ]
+  // Leave room for the models and their labels, including a stacked partner.
+  const partyPoints = [player, (companion ??= startCompanion()).point]
+    .filter(Boolean)
+    .map(screen)
   const list = [
     selected,
     ...prominent.map((n) => places.find((p) => p.name === n)),
     ...mapped,
   ]
   for (const p of new Set(list)) {
+    if (p === redSquare && scale >= 2.7) continue
     if (!p?.shape || (p === selected && grid)) continue
     const [x, y] = screen(p.center)
     let top = y - (p.height * 1.45 + 2) * scale - 28
@@ -477,11 +1599,12 @@ function labels() {
       (top < 74 && x < 340)
     )
       continue
-    const [playerX, playerY] = screen(player)
     if (
-      Math.abs(playerX - x) < w / 2 + 12 &&
-      playerY >= top &&
-      playerY < top + 81
+      scale > 1 &&
+      partyPoints.some(
+        ([px, py]) =>
+          Math.abs(px - x) < w / 2 + 55 && top < py + 8 && top + 26 > py - 128,
+      )
     )
       continue
     if (
@@ -506,11 +1629,104 @@ function labels() {
     markers.push({ x, top, w, p })
   }
 }
-// Reuse the painted campus when only the player moves.
+// Cache a margin around the camera. Camera travel inside this rectangle
+// only moves the source window. Keep hit testing in the same coordinates.
 const landscape = document.createElement('canvas')
-let landscapeKey
+let landscapeKey,
+  landscapeCenter,
+  sourceX = 0,
+  sourceY = 0
+let sceneDirty = false,
+  sceneFrame = 0,
+  sceneTime = 0
+function drawLandscape() {
+  const pad = 128
+  const marginX = pad,
+    marginY = pad * 0.94
+  const revealed = grid
+    ? ''
+    : mapped
+        .filter((p) =>
+          p.doors?.some(
+            (door) =>
+              distance(door.step, player) < 21 && project(door.normal)[1] <= 0,
+          ),
+        )
+        .map((p) => p.id)
+  const key = [
+    width,
+    height,
+    ratio,
+    scale,
+    selected.id,
+    sheet?.slug,
+    overhead,
+    rotation,
+    showRoutes,
+    ...revealed,
+  ].join()
+  const dx = landscapeCenter ? (camera[0] - landscapeCenter[0]) * scale : 0
+  const dy = landscapeCenter ? (camera[1] - landscapeCenter[1]) * scale : 0
+  if (
+    landscapeKey !== key ||
+    Math.abs(dx) > marginX - 1 ||
+    Math.abs(dy) > marginY - 1
+  ) {
+    const view = ctx
+    faces = []
+    width += pad * 2
+    height += pad * 2
+    try {
+      const w = Math.ceil(width * ratio),
+        h = Math.ceil(height * ratio)
+      if (landscape.width !== w) landscape.width = w
+      if (landscape.height !== h) landscape.height = h
+      ctx = landscape.getContext('2d')
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      if (grid) drawInterior()
+      else outside()
+    } finally {
+      width -= pad * 2
+      height -= pad * 2
+      ctx = view
+    }
+    sourceX = marginX
+    sourceY = marginY
+    landscapeCenter = [...camera]
+    landscapeKey = key
+    canvas.setAttribute(
+      'aria-label',
+      grid
+        ? selected.name +
+            ' · ' +
+            (overhead ? 'Top view' : 'Isometric · ' + rotation * 90 + '°') +
+            ' · ' +
+            Math.round((scale * 100) / 12) +
+            '% zoom · Use WASD or arrow keys to move'
+        : 'PLU campus · Use Places for keyboard access to destinations.',
+    )
+  } else {
+    sourceX = marginX + dx
+    sourceY = marginY + dy
+  }
+  ctx.drawImage(
+    landscape,
+    sourceX * ratio,
+    sourceY * ratio,
+    width * ratio,
+    height * ratio,
+    0,
+    0,
+    width,
+    height,
+  )
+}
+function hitsLandscape(path, x, y) {
+  return ctx.isPointInPath(path, (x + sourceX) * ratio, (y + sourceY) * ratio)
+}
 function redraw() {
-  if (!width || !player) return
+  if (!width || !height || !canvas.width || !canvas.height || !player) return
   if ($('#follow').getAttribute('aria-pressed') !== String(tracking)) {
     $('#follow').setAttribute('aria-pressed', String(tracking))
     $('#follow').title = tracking
@@ -520,54 +1736,51 @@ function redraw() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   ctx.clearRect(0, 0, width, height)
   markers = []
-  {
-    const key = [
-      width,
-      height,
-      ratio,
-      scale,
-      ...camera,
-      selected.id,
-      sheet?.slug,
-      overhead,
-      rotation,
-      showRoutes,
-    ].join()
-    if (key !== landscapeKey) {
-      faces = []
-      if (grid) drawInterior()
-      else outside()
-      // A moving camera invalidates every frame. Cache only a settled view.
-      if (!stride) {
-        if (landscape.width !== canvas.width) landscape.width = canvas.width
-        if (landscape.height !== canvas.height) landscape.height = canvas.height
-        const background = landscape.getContext('2d')
-        background.clearRect(0, 0, landscape.width, landscape.height)
-        background.drawImage(canvas, 0, 0)
-      }
-      canvas.setAttribute(
-        'aria-label',
-        grid
-          ? selected.name +
-              ' · ' +
-              (overhead ? 'Top view' : 'Isometric') +
-              ' · ' +
-              Math.round((scale * 100) / 12) +
-              '% zoom · Use WASD or arrow keys to move'
-          : 'PLU campus · Use Places for keyboard access to destinations.',
-      )
-      landscapeKey = stride ? null : key
-    } else ctx.drawImage(landscape, 0, 0, width, height)
-  }
+  drawLandscape()
   drawWallFaces()
   if (route.length)
     line([player, ...route.slice().reverse()].map(screen), '#ffbf42', 3)
   if (!grid) labels()
   drawGates()
+  if (!grid) {
+    drawStreetFurniture()
+    drawLandmarks()
+  }
+  showDoorChecks()
   for (const peer of session?.peers() || [])
     if (peer.sheet === (sheet?.slug || null) && open(peer.point))
       playerIcon(peer.point, peer.tag)
-  playerIcon()
+  playerPose = null
+  drawParty()
+  if (tour && !grid) drawCompanion()
+  sceneDirty = true
+}
+// Rowan is a local guide. The companion never occupies a collision cell or
+// sends a position to other players.
+function drawCompanion() {
+  const [x, y] = screen(player)
+  const hop = reducedMotion.matches ? 0 : Math.abs(Math.sin(stride)) * 3
+  ctx.save()
+  ctx.translate(x + 27, y - 15 - hop)
+  const pixel = (x, y, w, h, color) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
+  }
+  const fur = '#e48232',
+    cream = '#fff0bc',
+    ink = '#18372e'
+  pixel(-8, -9, 16, 13, ink)
+  pixel(-6, -8, 12, 11, fur)
+  for (const i of [-1, 1]) {
+    pixel(i * 6 - 2, -14, 4, 7, ink)
+    pixel(i * 6 - 1, -12, 2, 4, fur)
+    pixel(i * 3 - 1, -6, 2, 3, ink)
+    pixel(i * 4 - 3, -2, 6, 3, cream)
+  }
+  pixel(-2, -2, 4, 2, ink)
+  pixel(-6, 3, 12, 4, ink)
+  pixel(-1, 4, 3, 2, '#ffd675')
+  ctx.restore()
 }
 // Drawing paths retain sub-cell edges. Only the smaller grid is used for navigation.
 function makeFloor(data) {
@@ -587,6 +1800,12 @@ function makeFloor(data) {
   })
   floorLayer = {
     data,
+    // Floor geometry is fixed until the view rotates. Keep a projected
+    // outline and bounds so invisible rooms cost no drawing work.
+    outlines: data.walls.map((ring) => {
+      const points = ring.map(project)
+      return { points, extent: bounds(points) }
+    }),
     runs,
     doors: data.doors,
     zones: data.zones,
@@ -598,18 +1817,61 @@ function makeFloor(data) {
 }
 // Lower the part of a foreground wall that would cover the player's boots.
 // The collision footprint never changes. Use the drawn faces for picking too.
+const wallSurface = document.createElement('canvas')
 function drawWallFaces() {
   if (!grid || overhead) return
+  // During combat the camera is usually still. Reuse both the wall pixels
+  // and the picking geometry, including the cutaway around the player.
+  const key = [
+    ...camera,
+    ...player,
+    rotation,
+    scale,
+    ratio,
+    width,
+    height,
+  ].join()
+  if (floorLayer.wallKey !== key) {
+    if (wallSurface.width !== canvas.width) wallSurface.width = canvas.width
+    if (wallSurface.height !== canvas.height) wallSurface.height = canvas.height
+    const view = ctx
+    try {
+      ctx = wallSurface.getContext('2d')
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      paintWallFaces()
+      floorLayer.wallKey = key
+    } finally {
+      ctx = view
+    }
+  }
+  ctx.drawImage(wallSurface, 0, 0, width, height)
+}
+function paintWallFaces() {
   const [px, py] = screen(player)
   const heightLimit = Math.min(42, scale * 4)
   const reach = Math.min(24, scale * 1.35)
   const roof = new Path2D()
   const sides = []
-  for (const ring of floorLayer.data.walls) {
+  const ox = width / 2 - camera[0] * scale,
+    oy = height * 0.47 - camera[1] * scale
+  for (const {
+    points: ring,
+    extent: [[l, r], [t, bottom]],
+  } of floorLayer.outlines) {
+    if (
+      r * scale + ox < 0 ||
+      l * scale + ox > width ||
+      bottom * scale + oy < 0 ||
+      t * scale + oy > height + heightLimit
+    )
+      continue
     let first = true
     for (let i = 0; i < ring.length; i++) {
-      const a = screen(ring[i]),
-        b = screen(ring[(i + 1) % ring.length])
+      const start = ring[i],
+        end = ring[(i + 1) % ring.length]
+      const a = [start[0] * scale + ox, start[1] * scale + oy],
+        b = [end[0] * scale + ox, end[1] * scale + oy]
       const dx = b[0] - a[0],
         dy = b[1] - a[1]
       const near =
@@ -703,12 +1965,9 @@ function drawInterior() {
     ctx.fill(shape, 'evenodd')
     ctx.restore()
   }
-  ctx.save()
-  ctx.shadowBlur = 18 * ratio
-  ctx.shadowColor = '#14362d44'
-  ctx.shadowOffsetY = 9 * ratio
+  // Offset silhouettes keep depth without a blur over the full floor plan.
+  fill(base, '#14362d33', rise * 0.35 + 4)
   fill(base, '#526d62', rise * 0.35)
-  ctx.restore()
   fill(base, '#fff0c9')
   // The pool is drawn below the deck and excluded from collision-free space.
   for (const ring of floorLayer.data.water || []) {
@@ -736,6 +1995,14 @@ function drawInterior() {
   ctx.clip(base, 'evenodd')
   for (let j = -1; j < grid.length; j += 6) {
     for (let i = -1 - ((j + 1) % 18) * 2; i < grid[0].length; i += 36) {
+      const [sx, sy] = screen([i + 18, j + 3])
+      if (
+        sx < -22 * scale ||
+        sx > width + 22 * scale ||
+        sy < -22 * scale ||
+        sy > height + 22 * scale
+      )
+        continue
       const tone = Math.abs(Math.floor((i + j * 23) / 6)) % 5
       ctx.fillStyle = ['#efd2a3', '#f2d7ad', '#f8e0bb', '#f6dcb6', '#efd6b2'][
         tone
@@ -778,10 +2045,7 @@ function drawInterior() {
   if (!overhead) {
     ctx.save()
     ctx.clip(base, 'evenodd')
-    ctx.shadowColor = '#5b382344'
-    ctx.shadowBlur = 6 * ratio
-    ctx.shadowOffsetX = -3 * ratio
-    ctx.shadowOffsetY = 3 * ratio
+    fill(walls, '#5b382344', 3)
     fill(walls, '#715335')
     ctx.restore()
   }
@@ -806,7 +2070,7 @@ function showAll() {
 function changeView(turn) {
   const center = player
   if (turn) {
-    rotation = (rotation + 1) % 4
+    rotation = (rotation + turn + 4) % 4
     overhead = false
   } else overhead = !overhead
   $('#angle').textContent = overhead ? 'Isometric' : 'Top view'
@@ -815,20 +2079,28 @@ function changeView(turn) {
   if (!tracking && scale < 3) showAll()
   else redraw()
 }
-$('#angle').onclick = () => changeView(false)
-$('#rotate').onclick = () => changeView(true)
+$('#angle').onclick = () => changeView(0)
+$('#rotateLeft').onclick = () => changeView(-1)
+$('#rotate').onclick = () => changeView(1)
 $('#routes').onclick = () => {
   showRoutes = !showRoutes
   $('#routes').setAttribute('aria-pressed', String(showRoutes))
-  $('#note').textContent = helpText()
+  if (grid) $('#note').textContent = helpText()
+  else {
+    nearbyGate = undefined
+  }
   redraw()
 }
 $('#areas').onchange = (e) => changeArea(e.target.selectedIndex)
 function refreshCard() {
-  $('h1').textContent = selected.name
+  $('h1').textContent = grid && selected.id === 404537753 && sheet === selected.sheets[0]
+    ? 'Haven Chapel · Game sanctuary' : selected.name
   $('#status').setAttribute('aria-live', 'polite')
   $('#angle').hidden = !grid
-  $('#rotate').hidden = $('#routes').hidden = !grid
+  $('#rotateLeft').hidden = !grid
+  $('#rotate').hidden = !grid
+  $('#routes').hidden = false
+  $('#routes').textContent = grid ? 'Paths' : 'Doors'
   $('#transfer').hidden = true
   $('#areas').hidden = !grid || floorLayer.zones.length < 2
   if (grid) {
@@ -872,6 +2144,8 @@ function refreshCard() {
         : 'Outdoor destination'
 }
 function visit(place, gate = null) {
+  desks = []
+  resetParty()
   returnGate = gate
   pendingDoor = null
   nearbyGate = null
@@ -879,6 +2153,7 @@ function visit(place, gate = null) {
   route = []
   pressed.clear()
   grid = null
+  population = populations.get('campus')
   overhead = false
   rotation = 0
   sheet = null
@@ -888,7 +2163,7 @@ function visit(place, gate = null) {
   player = [...(gate?.door.spawn || place.arrival || redSquare.arrival)]
   tracking = true
   camera = project(player)
-  scale = place.doors ? 5 : 3
+  scale = place.doors || place === redSquare ? 5 : 3
   history.replaceState(null, '', '#' + place.id)
   const select = $('select')
   select.replaceChildren()
@@ -921,6 +2196,31 @@ async function enter(index = 0) {
     $('select').selectedIndex = index
     player = [...sheet.exit.spawn]
     makeFloor(data)
+    resetParty()
+    desks =
+      index === 0
+        ? deskPositions(
+            player,
+            staff[selected.id] || [],
+            open,
+            floorLayer.nav.area,
+            sheet.exit.step,
+          )
+        : []
+    if (!populations.has(sheet.slug)) {
+      populations.set(
+        sheet.slug,
+        populateFloor(
+          grid,
+          floorLayer.zones,
+          floorLayer.nav.area,
+          sheet.exit,
+          desks,
+          sceneRandom(sheet.slug),
+        ),
+      )
+    }
+    population = populations.get(sheet.slug)
     refreshCard()
     focusPlayer()
   } catch {
@@ -959,8 +2259,26 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId)
   drag = { point: [e.offsetX, e.offsetY], start: camera }
 }
+function monsterAt(x, y) {
+  if (encounter?.monster && !encounter.monster.until) {
+    const [a, b] = screen(encounter.point)
+    if (
+      Math.abs(a - x) < 25 &&
+      y <= b + 5 &&
+      y >= b - (encounter.variant.startsWith('boss-') ? 86 : 48)
+    )
+      return { m: encounter.monster }
+  }
+  return monsterHits.findLast(
+    (m) => Math.abs(x - m.x) <= m.w && y >= m.y - m.h && y <= m.y + 5,
+  )
+}
 canvas.onpointermove = (e) => {
-  if (!drag) return
+  if (!drag) {
+    const hit = monsterAt(e.offsetX, e.offsetY)
+    canvas.style.cursor = hit ? 'pointer' : ''
+    return
+  }
   const delta = [e.offsetX - drag.point[0], e.offsetY - drag.point[1]]
   if (Math.hypot(...delta) > 4) drag.moved = true
   if (!drag.moved) return
@@ -976,12 +2294,39 @@ canvas.onpointerup = (e) => {
   if (!click) return
   const x = e.offsetX,
     y = e.offsetY
+  const person = staffHits.find(
+    (hit) => Math.abs(hit.x - x) < 22 && y >= hit.y - hit.h && y <= hit.y + 5,
+  )
+  if (person) return showStaff(person.desk)
   const hit = gateHits.find((item) =>
     item.board
-      ? Math.abs(item.center[0] - x) < 42 && Math.abs(item.center[1] - y) < 16
+      ? Math.abs(item.center[0] - x) < (item.halfWidth || 42) &&
+        Math.abs(item.center[1] - y) < (item.halfHeight || 16)
       : ctx.isPointInPath(item.shape, x * ratio, y * ratio),
   )
-  if (hit) return hit.board ? openForum(hit.place.id) : approach(hit.gate)
+  if (hit) return hit.board ? openForum('home') : approach(hit.gate)
+  const creature = monsterAt(x, y)
+  if (creature && character) {
+    if (character.status !== 'manual') {
+      guideMessage(
+        character.status === 'playing'
+          ? 'Turn Auto off to choose a target.'
+          : 'Recover to fight again.',
+        true,
+      )
+      return
+    }
+    if (tour) {
+      guideMessage('Stop the walk before attacking.')
+      return
+    }
+    if (creature.m !== encounter?.monster) {
+      leaveEncounter()
+      chosen = creature.m
+    }
+    sendCharacter('attack')
+    return
+  }
   if (grid) $('#transfer').hidden = true
   const marker = markers.find(
     (m) => Math.abs(m.x - x) <= m.w / 2 && y >= m.top && y <= m.top + 26,
@@ -990,9 +2335,7 @@ canvas.onpointerup = (e) => {
     .slice()
     .reverse()
     .find((f) =>
-      [f.roof, f.base, f.hit].some((path) =>
-        ctx.isPointInPath(path, x * ratio, y * ratio),
-      ),
+      [f.roof, f.base, f.hit].some((path) => hitsLandscape(path, x, y)),
     )
   const destination =
     marker?.p ||
@@ -1014,7 +2357,7 @@ canvas.onpointerup = (e) => {
   }
   if (destination) {
     if (destination.doors)
-      approach({ place: destination, door: destination.doors[0] })
+      approach({ place: destination, door: primaryDoor(destination) })
     else visit(destination)
     return
   }
@@ -1023,8 +2366,8 @@ canvas.onpointerup = (e) => {
     !grid &&
     !paint.isPointInPath(
       path(campus.boundary),
-      target[0] + 800,
-      target[1] + 500,
+      target[0] + 800.5,
+      target[1] + 500.5,
     )
   )
     return
@@ -1115,6 +2458,7 @@ function changeArea(number) {
   if (!zone) return
   route = []
   pressed.clear()
+  resetParty()
   player = [...(number === 0 ? sheet.exit.spawn : zone.spawn)]
   $('#areas').selectedIndex = number
   $('#transfer').hidden = true
@@ -1155,36 +2499,176 @@ function walk(end) {
 // Never cut diagonally through a blocked corner.
 const outdoorParents = new Int32Array(1600 * 1200)
 const outdoorQueue = new Int32Array(outdoorParents.length)
-function walkOutside(end) {
-  const index = ([x, y]) => (Math.round(y) + 500) * 1600 + Math.round(x) + 800
-  const start = index(player),
-    goal = index(end)
-  route = []
-  if (!open(end) || !open(player)) return
-  outdoorParents.fill(-1)
-  outdoorQueue[0] = start
-  outdoorParents[start] = start
-  let count = 1
-  for (let i = 0; i < count; i++) {
+// One flood from Red Square checks each entrance and every sign against
+// the exact raster used for movement, including its anti-aliased edges.
+function auditAccess() {
+  const start = redSquare.arrival
+  const cellAt = ([x, y]) => (y + 500) * 1600 + x + 800
+  const seen = new Uint8Array(outdoorQueue.length)
+  let tail = 1
+  outdoorQueue[0] = cellAt(start)
+  seen[outdoorQueue[0]] = 1
+  for (let i = 0; i < tail; i++) {
     const cell = outdoorQueue[i]
-    if (cell === goal) {
-      for (let q = cell; ; q = outdoorParents[q]) {
-        route.push([(q % 1600) - 800, Math.floor(q / 1600) - 500])
-        if (q === start) break
-      }
-      return
-    }
-    for (const next of [cell - 1, cell + 1, cell - 1600, cell + 1600]) {
+    for (const n of [cell - 1, cell + 1, cell - 1600, cell + 1600]) {
       if (
-        outdoorParents[next] !== -1 ||
-        outdoors[next * 4 + 3] <= 180 ||
-        Math.abs((cell % 1600) - (next % 1600)) > 1
-      )
-        continue
-      outdoorParents[next] = cell
-      outdoorQueue[count++] = next
+        !seen[n] &&
+        outdoors[n * 4 + 3] > 180 &&
+        Math.abs((n % 1600) - (cell % 1600)) <= 1
+      ) {
+        seen[n] = 1
+        outdoorQueue[tail++] = n
+      }
     }
   }
+  const reachable = (p) => !!seen[cellAt(p)]
+  // In this projection raising a roof moves both world axes equally.
+  // Mask its entire silhouette so occupants behind it never appear on top.
+  paint.save()
+  paint.clearRect(-801, -501, 1602, 1202)
+  paint.lineWidth = 6
+  function exclude(outline) {
+    const shape = path(outline)
+    paint.fill(shape)
+    paint.stroke(shape)
+  }
+  for (const place of mapped) {
+    if (!place.height) continue
+    const base = place.shape
+    const roof = base.map((p) => p.map((v) => v - place.height * 1.45))
+    exclude(base)
+    exclude(roof)
+    for (let i = 1; i < base.length; i++)
+      exclude([base[i - 1], base[i], roof[i], roof[i - 1], base[i - 1]])
+  }
+  paint.restore()
+  const hidden = paint.getImageData(0, 0, 1600, 1200).data
+  populations.set(
+    'campus',
+    populate({
+      random: sceneRandom('campus'),
+      bounds: [-800, -500, 800, 700],
+      area: (p) => (openOutside(p) && reachable(p) ? 0 : -1),
+      clear: (p) => !hidden[cellAt(p) * 4 + 3],
+      starts: mapped.map((p) => p.arrival),
+      reserved: [
+        ...entrances.flatMap(({ door }) => [
+          [door.step, 9],
+          [door.spawn, 8],
+        ]),
+        ...trees.map((t) => [t.center, 6]),
+        ...landmarks.map((l) => [l.center, 14]),
+      ],
+    }),
+  )
+  const doors = entrances.filter(
+    ({ door }) => reachable(door.step) && reachable(door.spawn),
+  )
+  const signs = landmarks.filter(
+    (s) => s.approach && reachable(s.approach) && !reachable(s.center),
+  )
+  const total =
+    doors.length +
+    '/' +
+    entrances.length +
+    ' doors · ' +
+    signs.length +
+    '/' +
+    1 +
+    ' forum kiosk reachable'
+  $('#accessReport').textContent = total
+  if (doors.length !== entrances.length || signs.length !== 1)
+    console.warn(
+      total,
+      entrances
+        .filter((d) => !doors.includes(d))
+        .map((d) => d.place.name + ' ' + d.door.step.join(','))
+        .join(' / '),
+    )
+}
+const routeCost = new Int32Array(outdoorParents.length)
+// A* prefers mapped walkways. Grass remains available for the final approach.
+// Store search costs independently of physical distance and camera zoom.
+function planOutside(from, end) {
+  const index = ([x, y]) => (Math.round(y) + 500) * 1600 + Math.round(x) + 800
+  if (!openOutside(from) || !openOutside(end)) return []
+  const start = index(from),
+    goal = index(end)
+  const gx = goal % 1600,
+    gy = Math.floor(goal / 1600)
+  outdoorParents.fill(-1)
+  outdoorParents[start] = start
+  routeCost[start] = 0
+  const heap = []
+  function enqueue(cell, cost) {
+    const dx = Math.abs((cell % 1600) - gx),
+      dy = Math.abs(Math.floor(cell / 1600) - gy)
+    const item = {
+      cell,
+      cost,
+      priority: cost + 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy),
+    }
+    let i = heap.length
+    while (i > 0) {
+      const parent = (i - 1) >> 1
+      if (heap[parent].priority <= item.priority) break
+      heap[i] = heap[parent]
+      i = parent
+    }
+    heap[i] = item
+  }
+  function take() {
+    const first = heap[0],
+      last = heap.pop()
+    if (heap.length) {
+      let i = 0
+      while (2 * i + 1 < heap.length) {
+        let child = 2 * i + 1
+        if (
+          child + 1 < heap.length &&
+          heap[child + 1].priority < heap[child].priority
+        )
+          child++
+        if (heap[child].priority >= last.priority) break
+        heap[i] = heap[child]
+        i = child
+      }
+      heap[i] = last
+    }
+    return first
+  }
+  enqueue(start, 0)
+  const clear = (i) => outdoors[i * 4 + 3] > 180
+  while (heap.length) {
+    const { cell, cost } = take()
+    if (cost !== routeCost[cell]) continue
+    if (cell === goal) {
+      const path = []
+      for (let q = cell; ; q = outdoorParents[q]) {
+        path.push([(q % 1600) - 800, Math.floor(q / 1600) - 500])
+        if (q === start) return path
+      }
+    }
+    for (const offset of [-1, 1, 1600, -1600, 1599, 1601, -1599, -1601]) {
+      const next = cell + offset
+      if (!clear(next) || Math.abs((cell % 1600) - (next % 1600)) > 1) continue
+      const diagonal = Math.abs(offset) !== 1 && Math.abs(offset) !== 1600
+      if (diagonal) {
+        const horizontal = (next % 1600) - (cell % 1600)
+        if (!clear(cell + horizontal) || !clear(next - horizontal)) continue
+      }
+      const total = cost + (diagonal ? 14 : 10) * (walkways[next] ? 1 : 3)
+      if (outdoorParents[next] !== -1 && routeCost[next] <= total) continue
+      outdoorParents[next] = cell
+      routeCost[next] = total
+      enqueue(next, total)
+    }
+  }
+  return []
+}
+function walkOutside(end) {
+  route = planOutside(player, end)
+  if (route.length) return
   $('#note').textContent = 'No walking route. Choose Travel on the map.'
 }
 // Pointer actions return Enter to chat. Keyboard users keep native button focus.
@@ -1196,6 +2680,16 @@ onkeydown = (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
   if (e.target.matches('input,textarea,[contenteditable]')) return
   const key = e.key.toLowerCase()
+  if (
+    key === 'h' &&
+    !e.repeat &&
+    !$('dialog[open]') &&
+    !e.target.matches('select')
+  ) {
+    showHitboxes = !showHitboxes
+    redraw()
+    return
+  }
   const dialog = $('dialog[open]')
   if (dialog) {
     if (
@@ -1208,8 +2702,17 @@ onkeydown = (e) => {
     return
   }
   if (
+    !e.repeat &&
+    /^[123]$/.test(key) &&
+    !e.target.matches('select') &&
+    character?.inRange
+  ) {
+    skillButtons[Number(key) - 1].click()
+    return
+  }
+  if (
     e.target.matches('select') &&
-    (key.startsWith('arrow') || key === 'enter' || key === ' ')
+    (key.startsWith('arrow') || key === 'enter' || key === ' ' || ['q','e','r','x'].includes(key))
   )
     return
   if (
@@ -1220,16 +2723,32 @@ onkeydown = (e) => {
     chat.focus(e.key)
     return
   }
+  if (key === 'shift') {
+    running = true
+    return
+  }
+  if (key === ' ' || key === 'f') {
+    if (
+      e.target.matches('select') ||
+      (key === ' ' && e.target.closest('button,a'))
+    )
+      return
+    e.preventDefault()
+    if (!e.repeat) perform(key === ' ' ? 'jump' : 'attack')
+    return
+  }
   const action = {
     m: 'mapButton',
     '?': 'controls',
     c: 'follow',
-    f: 'forum',
-    e: 'enter',
+    b: 'forum',
+    x: 'enter',
     '+': 'plus',
     '=': 'plus',
     '-': 'minus',
-    ...(grid ? { r: 'rotate', t: 'angle', p: 'routes' } : {}),
+    p: 'routes',
+    g: 'askRowan',
+    ...(grid ? { q: 'rotateLeft', e: 'rotate', r: 'rotate', t: 'angle' } : {}),
   }[key]
   if (action) {
     e.preventDefault()
@@ -1253,7 +2772,10 @@ onkeydown = (e) => {
     route = []
   }
 }
-onkeyup = (e) => pressed.delete(e.key.toLowerCase())
+onkeyup = (e) => {
+  if (e.key === 'Shift') running = e.shiftKey
+  pressed.delete(e.key.toLowerCase())
+}
 // Touch and keyboard share collision handling. Each finger owns its direction.
 const pad = $('#walkPad')
 const togglePad = $('#padToggle')
@@ -1264,6 +2786,7 @@ function releaseFinger(event) {
   if (![...fingers.values()].includes(key)) pressed.delete('touch-' + key)
 }
 function clearInput() {
+  running = false
   fingers.clear()
   pressed.clear()
 }
@@ -1292,21 +2815,47 @@ onblur = clearInput
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearInput()
 })
+let lastPatrol = 0
 let previousTime = 0
 function animate(time) {
   requestAnimationFrame(animate)
-  const dt = Math.min((time - previousTime) / 1000, 0.05)
+  if (!document.hidden) {
+    advanceCampus(time)
+    sendLatestFrame()
+  }
+}
+function advanceCampus(time) {
+  const dt = Math.max(0, Math.min((time - previousTime) / 1000, 0.08))
   previousTime = time
-  if (document.hidden) return
-  if (tour && !$('dialog[open]')) advanceGuide(dt)
-  if ($('dialog[open]') || (!pressed.size && !route.length)) {
-    if (stride) {
+  if (
+    $('dialog[open]:not(#characterPanel)') ||
+    (characterPanel.open && !tour && !encounter)
+  )
+    return
+  const patrolDue = time - lastPatrol > (reducedMotion.matches ? 500 : 12)
+  if (patrolDue) lastPatrol = time
+  const acting = advanceActions(dt)
+  if (
+    !stride &&
+    !route.length &&
+    !$('dialog[open]') &&
+    !reducedMotion.matches &&
+    time - lastIdle > 520
+  ) {
+    idleFrame = (idleFrame + 1) % 4
+    lastIdle = time
+    redraw()
+  }
+  if (tour) advanceGuide(dt)
+  if (!pressed.size && !route.length) {
+    const following = updateCompanion(dt)
+    if (stride || following || acting || patrolDue) {
       stride = 0
       redraw()
     }
     return
   }
-  const speed = dt * (grid ? 25 : 23)
+  const speed = dt * (grid ? 25 : 23) * (running ? 1.6 : 1)
   const held = (key, arrow) =>
     Number(
       pressed.has(key) ||
@@ -1327,7 +2876,10 @@ function animate(time) {
       for (const i of [0, 1]) {
         const p = [...player]
         p[i] += (delta[i] * speed) / Math.hypot(...delta) / pieces
-        if (open(p)) player = p
+        if (open(p)) {
+          player = p
+          recordStep(player)
+        }
       }
   } else {
     let remaining = speed
@@ -1343,6 +2895,7 @@ function animate(time) {
         break
       }
       player = proposed
+      recordStep(player)
       if (d <= remaining) route.pop()
       remaining -= d
     }
@@ -1356,16 +2909,28 @@ function animate(time) {
     crossDoor(pendingDoor.gate)
     return
   }
+  if (inReach() && !encounter.arrived) {
+    encounter.arrived = true
+    sendCharacter('arrive')
+  }
   const travel = distance(before, player)
+  const following = updateCompanion(dt)
   if (travel < 0.00001) {
-    if (stride) {
+    if (stride || following || acting || patrolDue) {
       stride = 0
       redraw()
     }
     return
   }
   stride += travel * 0.57
-  facing = Math.sign(project(player)[0] - project(before)[0]) || facing
+  const [oldX, oldY] = project(before),
+    [newX, newY] = project(player)
+  const vx = newX - oldX,
+    vy = newY - oldY
+  if (Math.abs(vx) >= 0.0001) facing = Math.sign(vx)
+  if (inReach())
+    facing = screen(encounter.point)[0] >= screen(player)[0] ? 1 : -1
+  heading = Math.round((Math.atan2(vy, Math.abs(vx)) * 4) / Math.PI)
   // Manual inspection lasts until the next successful step. Keyboard and
   // click routes share this update, including after camera rotation.
   if (!drag?.moved) {
@@ -1434,6 +2999,10 @@ const forumRoot =
   location.port === '4182' ? '/forum/' : 'http://127.0.0.1:4180/'
 function openForum(board, thread) {
   pressed.clear()
+  if (!reducedMotion.matches) {
+    waveUntil = performance.now() + 400
+    redraw()
+  }
   const address = String(board) + (thread ? '/' + thread : '')
   const url = forumRoot + '#' + address
   $('#discussion h2').textContent = 'Campus forum'
@@ -1441,10 +3010,73 @@ function openForum(board, thread) {
   const frame = document.createElement('iframe')
   frame.title = 'Location discussion'
   frame.src = url
-  $('iframe').replaceWith(frame)
+  $('#discussion iframe').replaceWith(frame)
   $('#discussion').showModal()
 }
-$('#forum').onclick = () => openForum(nearbyGate?.place.id ?? selected.id)
+$('#forum').onclick = () => openForum('home')
+const characterPanel = $('#characterPanel')
+$('#team').onclick = () => {
+  clearInput()
+  const panel = document.createElement('iframe')
+  panel.title = 'Shared character and phone controls'
+  panel.src = '/manager.html'
+  characterPanel.append(panel)
+  characterPanel.showModal()
+}
+characterPanel.onclose = () => characterPanel.querySelector('iframe')?.remove()
+addEventListener('message', (e) => {
+  if (
+    e.origin === location.origin &&
+    e.source === characterPanel.querySelector('iframe')?.contentWindow &&
+    e.data === 'back-to-campus'
+  )
+    characterPanel.close()
+})
+function showStaff(desk) {
+  clearInput()
+  const panel = $('#staffPanel'),
+    list = $('#staffList')
+  $('#staffTitle').textContent = desk ? desk.role : 'Campus staff'
+  panel.querySelector('p').textContent = desk
+    ? selected.name + ' · Fictional dialogue'
+    : 'Game roles and fictional desks. Choose a building to visit its lobby.'
+  list.replaceChildren()
+  function action(label, run) {
+    const button = document.createElement('button')
+    button.textContent = label
+    button.onclick = () => {
+      panel.close()
+      run()
+    }
+    list.append(button)
+  }
+  if (desk) {
+    const line = document.createElement('p')
+    line.textContent = desk.line
+    list.append(line)
+    action('Open building forum', () => openForum(selected.id))
+  } else {
+    for (const d of desks)
+      action(desks.indexOf(d) + 1 + ' · Talk · ' + d.role, () => showStaff(d))
+    for (const [id, roles] of Object.entries(staff)) {
+      const place = places.find((p) => p.id === Number(id))
+      if (!place?.sheets.length) continue
+      action(
+        place.name +
+          ' · ' +
+          roles[0][0] +
+          (roles.length > 1 ? ' + ' + (roles.length - 1) : ''),
+        () => {
+          stopGuide()
+          visit(place)
+          enter()
+        },
+      )
+    }
+  }
+  panel.showModal()
+}
+$('#staff').onclick = () => showStaff()
 const chat = setupChat(openForum, () => {
   stopGuide()
   pressed.clear()
@@ -1455,14 +3087,15 @@ addEventListener('message', (event) => {
   if (
     event.origin !==
       (location.port === '4182' ? location.origin : 'http://127.0.0.1:4180') ||
-    event.source !== $('iframe').contentWindow ||
+    event.source !== $('#discussion iframe').contentWindow ||
     !$('#discussion').open
   )
     return
   if (event.data?.type === 'board-location') {
     const { section, topic } = event.data
     if (
-      !['home', 'popular', 'saved'].includes(section) &&
+      !['home', 'popular', 'saved', 'profile', 'school', 'games'].includes(section) &&
+      !/^-(10|11|12|20|21|22|23)$/.test(section) &&
       !places.some((p) => String(p.id) === section)
     )
       return
@@ -1470,9 +3103,9 @@ addEventListener('message', (event) => {
     const community = places.find((p) => String(p.id) === section)
     $('#discussion h2').textContent =
       community?.name ||
-      { home: 'Campus forum', saved: 'Saved posts', popular: 'Popular posts' }[
+      { home: 'Campus forum', saved: 'Saved posts', popular: 'Popular posts', profile: 'My profile', school: 'School', games: 'Games' }[
         section
-      ]
+      ] || 'Community'
     $('#separate').href = forumRoot + '#' + section + suffix
     return
   }
@@ -1490,6 +3123,8 @@ addEventListener('message', (event) => {
   if (!place.shape) enter()
 })
 $('#discussion').onclose = () => {
+  waveUntil = 0
+  redraw()
   chat.refresh()
   document.activeElement.blur()
 }
@@ -1498,8 +3133,30 @@ const gates = mapped.filter((place) => place.doors?.length)
 const entrances = gates.flatMap((place) =>
   place.doors.map((door) => ({ place, door })),
 )
+for (const place of gates) {
+  for (const door of place.doors) {
+    // At a concave corner, move the interaction point toward the arrival
+    // by one cell if the rounded threshold is inside the wall margin.
+    if (!open(door.step)) {
+      const candidate = door.step.map(
+        (v, i) => v + Math.sign(door.spawn[i] - v),
+      )
+      if (open(candidate)) door.step = candidate
+    }
+  }
+  const usable = place.doors.filter((d) => open(d.spawn) && open(d.step))
+  const mappedDoors = usable.filter((d) => d.recorded)
+  const preferred =
+    mappedDoors.find((d) => project(d.normal)[1] > 0) ||
+    mappedDoors[0] ||
+    usable[0]
+  primaryDoors.set(place, preferred || place.doors[0])
+}
 for (const place of mapped)
-  place.arrival = place.doors?.[0].spawn || nearest(place.center)
+  place.arrival = primaryDoor(place)?.spawn || nearest(place.center)
+prepareLandmarks()
+const forumSign = landmarks[0]
+auditAccess()
 let gateHits = [],
   nearbyGate,
   returnGate,
@@ -1542,7 +3199,7 @@ function toggleEntry() {
   if (selected.doors)
     return approach({
       place: selected,
-      door: returnGate?.door || selected.doors[0],
+      door: returnGate?.door || primaryDoor(selected),
     })
   if (!selected.shape) return enter()
   $('#directory').click()
@@ -1576,11 +3233,7 @@ function drawGates() {
       !grid &&
       d > 10 &&
       (back ||
-        faces.some(
-          (face) =>
-            face.p !== place &&
-            ctx.isPointInPath(face.hit, x * ratio, y * ratio),
-        ))
+        faces.some((face) => face.p !== place && hitsLandscape(face.hit, x, y)))
     )
       continue
     // Draw in the same world axes as the wall so scaling and rotation preserve contact.
@@ -1635,39 +3288,13 @@ function drawGates() {
       })
     }
     gateHits.push({ gate, shape: path(clickable) })
-    if (d < 8 && (grid || scale >= 2)) {
-      const [sx, sy] = screen(door.step)
-      const bx = sx + (sx > width - 140 ? -92 : 92),
-        by = sy - (grid ? 85 : 63)
-      if (by < 16 || by > height - 30) continue
-      line(
-        [
-          [sx, sy - (back || overhead ? 4 : scale * 4)],
-          [bx, by],
-        ],
-        '#163b35',
-        1.6,
-      )
-      ctx.beginPath()
-      ctx.roundRect(bx - 41, by - 15, 82, 30, 7)
-      ctx.fillStyle = '#132f30'
-      ctx.fill()
-      ctx.strokeStyle = '#fed889'
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-      ctx.fillStyle = '#ffdf96'
-      ctx.font = 'bold 12px system-ui'
-      ctx.textAlign = 'center'
-      ctx.fillText('F · Forum', bx, by + 4)
-      gateHits.unshift({ place, board: true, center: [bx, by] })
-    }
   }
   if (
     !grid &&
     (nearbyGate !== closest || $('#enter').textContent === 'Enter')
   ) {
     $('#enter').textContent = closest
-      ? 'E · Enter'
+      ? 'X · Enter'
       : selected.doors
         ? 'Go to door'
         : 'Places'
@@ -1677,11 +3304,12 @@ function drawGates() {
         ' door · ' +
         closest.place.name
     else if (selected.doors)
-      $('#note').textContent = 'Click a door or press E to approach.'
+      $('#note').textContent = 'Click a door or press X to approach.'
     if ((nearbyGate?.place || selected) !== (closest?.place || selected))
       chat.visit(closest?.place || selected)
   }
   nearbyGate = closest
+  $('#doorKey').hidden = !!grid || !showRoutes
 }
 const mapDialog = $('#campusMap'),
   terrain = $('#terrain'),
@@ -1702,16 +3330,33 @@ terrain.setAttribute(
 svg('polygon', { points: campus.boundary.join(' '), fill: '#97b982' })
 for (const green of campus.green)
   svg('polygon', { points: green.join(' '), fill: '#76a476' })
+for (const ring of detail.parking)
+  svg('polygon', { points: ring.join(' '), fill: '#b4bec6' })
+for (const ring of detail.structures)
+  svg('polygon', { points: ring.join(' '), fill: '#78877f' })
+for (const ring of detail.water)
+  svg('polygon', { points: ring.join(' '), fill: '#2876a2' })
 for (const [foot, points] of campus.paths)
   svg('polyline', {
     points: points.join(' '),
     fill: 'none',
+    class: foot ? 'footpath' : 'road',
     stroke: foot ? '#ede8cb' : '#b9c2b6',
     'stroke-width': foot ? 3 : 7,
   })
+for (const line of detail.steps)
+  svg('polyline', {
+    points: line.join(' '),
+    stroke: '#864825',
+    'stroke-width': 4,
+    'stroke-dasharray': '1 1',
+    fill: 'none',
+  })
+for (const [cx, cy] of detail.fountains)
+  svg('circle', { cx, cy, r: 5, fill: '#1477b3' })
 const footprints = new Map()
 const entrancePicker = $('#entrancePicker')
-function preview(place, door = place.doors?.[0]) {
+function preview(place, door = primaryDoor(place)) {
   entrancePicker.replaceChildren()
   entrancePicker.hidden = !(place.doors?.length > 1)
   for (const [i, item] of (place.doors || []).entries()) {
@@ -1734,12 +3379,16 @@ function preview(place, door = place.doors?.[0]) {
     )
   }
   destination.value = place.id
+  const sourceLink = $('#mapSource')
+  sourceLink.href = 'https://www.openstreetmap.org/way/' + place.osmWay
+  sourceLink.title = 'Check ' + place.name + ' on OpenStreetMap'
+  sourceLink.textContent = 'View on OSM ↗'
   for (const [p, shape] of footprints)
     shape.classList.toggle('chosen', p === place)
   const isHere =
     place === selected &&
     (grid
-      ? (returnGate?.door || selected.doors?.[0]) === door
+      ? (returnGate?.door || primaryDoor(selected)) === door
       : distance(player, door?.spawn || place.arrival) < 6)
   $('#mapStatus').textContent = isHere
     ? 'Current location'
@@ -1747,6 +3396,7 @@ function preview(place, door = place.doors?.[0]) {
       ? 'Travel to entrance'
       : 'Outdoor destination'
   $('#travel').textContent = isHere ? 'Return' : 'Travel'
+  if (mapDialog.open) redrawLayer()
 }
 for (const place of mapped) {
   destination.add(new Option(place.name, place.id))
@@ -1769,7 +3419,9 @@ for (const { place, door } of entrances) {
     fill: door.recorded ? '#ffcf64' : '#fffbe8',
     stroke: '#543f24',
     'stroke-width': 2,
+    'aria-hidden': 'true',
   })
+  marker.classList.add('mapDoor')
   marker.onclick = () => preview(place, door)
 }
 // Keep landmark captions away from the small selectable footprints.
@@ -1789,7 +3441,9 @@ for (const [name, caption, dx, dy] of [
   const [x, y] = place.center
   const label = svg('text', { x: x + dx, y: y + dy, 'text-anchor': 'middle' })
   label.textContent = caption
-  label.onclick = () => preview(place)
+  label.onclick = () => {
+    if (mode !== 'bike' && mode !== 'bus') preview(place)
+  }
 }
 const here = svg('circle', {
   r: 13,
@@ -1798,15 +3452,395 @@ const here = svg('circle', {
   'stroke-width': 5,
   'pointer-events': 'none',
 })
-destination.onchange = () => preview(mapped[destination.selectedIndex])
+// Atlas state is independent of the player's camera, route and saved position.
+const mobility = campus.mobility
+const modes = {
+  campus: [
+    '◆ Mapped door   ◇ Estimated door',
+    'Select a building or choose a destination below.',
+  ],
+  walk: ['Gold · Game route   Blue · Footpaths', ''],
+  bike: [
+    'Purple · Mapped bike lanes',
+    'Lane segments near 121st St S and Pacific Ave S. Reference only.',
+  ],
+  bus: [
+    'Red · Bus segments   ● All stops',
+    'Local map extract only. Service times and full routes are unavailable.',
+  ],
+  boards: [
+    'PLU Forum · Red Square',
+    'Choose a board to preview its latest topic.',
+  ],
+}
+const mapButtons = [...document.querySelectorAll('#mapModes button')]
+const fullMap = terrain.getAttribute('viewBox').split(' ').map(Number)
+let mapZoom = 1,
+  mapCenter = [(west + east) / 2, (north + south) / 2],
+  mode = 'campus',
+  mapDrag
+const overlay = svg('g', { 'pointer-events': 'none' })
+function overlayItem(tag, attributes) {
+  const node = svg(tag, attributes)
+  overlay.append(node)
+  return node
+}
+// Keep labels and interactive pins readable at both overview and stop scale.
+function sizeMapSymbols() {
+  if (!mapDialog.open) return
+  const unit = terrain.getScreenCTM()?.a
+  if (!unit) return
+  const px = Math.min(1.4, 0.42 / unit)
+  terrain.style.setProperty('--map-unit', String(px))
+  const metres =
+    [1, 2, 5, 10, 20, 50, 100, 200, 500].filter((m) => m * unit <= 86).at(-1) ||
+    1
+  $('#scaleBar').textContent = metres + ' m'
+  $('#scaleBar').style.width = metres * unit + 'px'
+  for (const node of terrain.querySelectorAll('circle')) {
+    if (!node.dataset.radius) node.dataset.radius = node.getAttribute('r')
+    node.setAttribute('r', Number(node.dataset.radius) * px)
+  }
+  for (const node of terrain.querySelectorAll('text')) {
+    const x = node.getAttribute('x'),
+      y = node.getAttribute('y')
+    const anchor = node.classList.contains('pinNumber') ? y - 8 : y
+    node.setAttribute(
+      'transform',
+      'translate(' +
+        x +
+        ' ' +
+        anchor +
+        ') scale(' +
+        px +
+        ') translate(' +
+        -x +
+        ' ' +
+        -anchor +
+        ')',
+    )
+  }
+}
+new ResizeObserver(sizeMapSymbols).observe(terrain)
+function setMapView(zoom, center = mapCenter) {
+  const changed = mapZoom !== zoom
+  mapZoom = Math.max(1, Math.min(10, zoom))
+  const size = fullMap.slice(2).map((v) => v / mapZoom)
+  mapCenter = center.map((v, i) =>
+    Math.max(
+      fullMap[i] + size[i] / 2,
+      Math.min(v, fullMap[i] + fullMap[i + 2] - size[i] / 2),
+    ),
+  )
+  terrain.setAttribute(
+    'viewBox',
+    [mapCenter[0] - size[0] / 2, mapCenter[1] - size[1] / 2, ...size].join(' '),
+  )
+  if (changed) sizeMapSymbols()
+  $('#atlasOut').disabled = mapZoom <= 1
+  $('#atlasIn').disabled = mapZoom >= 10
+}
+$('#atlasIn').onclick = () =>
+  setMapView(
+    mapZoom * 1.7,
+    mapZoom !== 1
+      ? mapCenter
+      : mode === 'bus'
+        ? mobility.stops[0].point
+        : mode === 'bike'
+          ? middle(mobility.lanes.flat())
+          : mapped[destination.selectedIndex].center,
+  )
+$('#atlasOut').onclick = () => setMapView(mapZoom / 1.7)
+$('#atlasFit').onclick = () => setMapView(1)
+terrain.onpointerdown = (e) => {
+  if (mapZoom === 1 || e.button !== 0 || !e.isPrimary) return
+  mapDrag = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    center: mapCenter,
+    unit: terrain.getScreenCTM().a,
+  }
+}
+terrain.onpointermove = (e) => {
+  if (!mapDrag || mapDrag.id !== e.pointerId) return
+  const dx = e.clientX - mapDrag.x,
+    dy = e.clientY - mapDrag.y
+  if (!mapDrag.moved && Math.hypot(dx, dy) < 5) return
+  mapDrag.moved = true
+  terrain.setPointerCapture(e.pointerId)
+  setMapView(mapZoom, [
+    mapDrag.center[0] - dx / mapDrag.unit,
+    mapDrag.center[1] - dy / mapDrag.unit,
+  ])
+}
+terrain.onpointerup = terrain.onpointercancel = () => {
+  mapDrag = null
+}
+const routeLine = $('#routeLine'),
+  stopList = $('#stopList'),
+  boardList = $('#boardList')
+routeLine.add(new Option('All mapped bus lines', ''))
+stopList.add(new Option('Locate a stop…', ''))
+if (mobility) {
+  for (const line of Object.keys(mobility.services))
+    routeLine.add(new Option(/^\d+$/.test(line) ? 'Route ' + line : line, line))
+  mobility.stops.forEach(({ name, ref }, i) =>
+    stopList.add(
+      new Option(name + (ref ? ' · ' + ref : ' · Pin ' + (i + 1)), i),
+    ),
+  )
+} else
+  for (const b of mapButtons)
+    if (['bike', 'bus'].includes(b.dataset.mode)) b.hidden = true
+boardList.add(new Option('Choose a landmark…', ''))
+landmarks.forEach(({ place, label }, i) =>
+  boardList.add(
+    new Option(i + 1 + ' · ' + label + ' — ' + place.name, place.id),
+  ),
+)
+function selectDestination(p, door) {
+  preview(p, door)
+  if (mapZoom > 1)
+    setMapView(
+      mapZoom,
+      mode === 'boards' && p === redSquare
+        ? forumSite.center
+        : door?.wall || p.center,
+    )
+}
+boardList.onchange = () => {
+  if (boardList.value !== '')
+    selectDestination(mapped.find((p) => String(p.id) === boardList.value))
+}
+stopList.onchange = () => {
+  const stop = mobility.stops[stopList.value]
+  setMapView(stop ? 6 : 1, stop?.point)
+  redrawLayer()
+}
+routeLine.onchange = () => {
+  stopList.value = ''
+  setMapView(1)
+  redrawLayer()
+}
+function redrawLayer() {
+  const place = mapped[destination.selectedIndex]
+  const door = place.doors?.[entrancePicker.selectedIndex]
+  const end = door?.step || place.arrival
+
+  const latest = $('#latestTopic')
+  latest.hidden = true
+  if (mode === 'boards') {
+    fetch(forumRoot + 'chat?room=' + place.id, {
+      signal: AbortSignal.timeout(4000),
+    })
+      .then((res) => res.json())
+      .then(({ threads }) => {
+        const topic = threads?.[0]
+        if (
+          !topic ||
+          mode !== 'boards' ||
+          mapped[destination.selectedIndex] !== place
+        )
+          return
+        latest.textContent = place.name + ' · ' + topic.title
+        latest.hidden = false
+        latest.onclick = () => {
+          mapDialog.close()
+          openForum(place.id, topic.id)
+        }
+      })
+      .catch(() => {
+        latest.hidden = true
+      })
+  }
+  overlay.replaceChildren()
+  terrain.dataset.mode = mode
+  const reference = mode === 'bike' || mode === 'bus'
+  $('.mapActions').hidden = reference
+  $('#mapSource').hidden = reference
+  for (const shape of footprints.values())
+    shape.style.pointerEvents = reference ? 'none' : ''
+  $('#layerLegend').textContent = modes[mode][0]
+  const hint = $('#layerHint')
+  hint.textContent = modes[mode][1]
+  routeLine.hidden = stopList.hidden = mode !== 'bus'
+  boardList.hidden = mode !== 'boards'
+  $('#mapForum').textContent = mode === 'boards' ? 'PLU Forum' : 'Board'
+  $('#autoWalk').disabled =
+    !!grid && (!selected.shape || floorLayer.nav.area(player) !== 0)
+  const forumTrip = mode === 'boards' && place === redSquare && forumSign
+  entrancePicker.hidden = !!forumTrip || !(place.doors?.length > 1)
+  $('#autoWalk').textContent = forumTrip
+    ? 'Walk to board'
+    : door
+      ? 'Walk in'
+      : 'Auto walk'
+  if (forumTrip) {
+    $('#mapStatus').textContent = 'PLU Forum · Red Square'
+    $('#travel').textContent = 'Travel'
+  }
+  if ($('#autoWalk').disabled && mode === 'campus')
+    hint.textContent = 'Use Travel or return to a mapped lobby to walk.'
+  const drawLine = (points, color, width) =>
+    overlayItem('polyline', {
+      points: points.join(' '),
+      stroke: color,
+      'stroke-width': width,
+      fill: 'none',
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
+    })
+  if (mode === 'walk') {
+    const start = grid
+      ? selected.shape && floorLayer.nav.area(player) === 0
+        ? returnGate?.door.spawn || selected.arrival
+        : null
+      : player
+    const steps = start ? planOutside(start, end) : []
+    $('#autoWalk').disabled = !steps.length
+    if (steps.length) {
+      drawLine(steps, '#433724', 9)
+      drawLine(steps, '#ffbf2d', 5)
+      hint.textContent =
+        (grid ? 'After exit · ' : '') +
+        Math.round(
+          steps.slice(1).reduce((sum, p, i) => sum + distance(p, steps[i]), 0),
+        ) +
+        ' m in game · ' +
+        (door ? 'Walk in enters the building.' : 'Auto walk stops outside.')
+    } else hint.textContent = 'No connected route. Travel moves you directly.'
+  } else if (mode === 'bike' || mode === 'bus') {
+    const edges =
+      mode === 'bike'
+        ? mobility.lanes
+        : routeLine.value
+          ? mobility.services[routeLine.value]
+          : Object.values(mobility.services).flat()
+    const d = edges.map(([a, b]) => 'M' + a + 'L' + b).join('')
+    overlayItem('path', {
+      d,
+      fill: 'none',
+      stroke: mode === 'bike' ? '#8136b9' : '#c73d30',
+      'stroke-width': 8,
+      'stroke-linecap': 'round',
+    })
+    if (mode === 'bus' && stopList.value !== '') {
+      const stop = mobility.stops[stopList.value]
+      hint.textContent =
+        stop.name + ' · Reference only. Check current service before travel.'
+    }
+    if (mode === 'bus')
+      mobility.stops.forEach(({ point: [cx, cy] }, i) => {
+        const chosen = stopList.value === String(i)
+        const pin = overlayItem('circle', {
+          cx,
+          cy,
+          r: chosen ? 9 : 6,
+          stroke: '#772123',
+          fill: chosen ? '#ffda65' : 'white',
+          'stroke-width': 3,
+          'pointer-events': 'all',
+          cursor: 'pointer',
+        })
+        pin.onclick = () => {
+          stopList.value = i
+          stopList.onchange()
+        }
+      })
+  } else if (mode === 'boards') {
+    boardList.value = landmarks.some((s) => s.place === place)
+      ? String(place.id)
+      : ''
+    landmarks.forEach((sign, i) => {
+      const [x, y] = sign.center
+      const pin = overlayItem('circle', {
+        cx: x,
+        cy: y,
+        r: 25,
+        stroke: '#fff7cf',
+        'stroke-width': 4,
+        fill: sign.place === place ? '#b34913' : '#15528a',
+        'pointer-events': 'all',
+        cursor: 'pointer',
+      })
+      const label = overlayItem('text', {
+        x,
+        y: y + 8,
+        'text-anchor': 'middle',
+        class: 'pinNumber',
+      })
+      label.textContent = i + 1
+      pin.onclick = () => preview(sign.place)
+    })
+    hint.textContent =
+      'One campus forum. Choose a building inside the forum to filter discussions.'
+  }
+  if (mode === 'campus' || mode === 'walk')
+    overlayItem('circle', {
+      cx: end[0],
+      cy: end[1],
+      r: 17,
+      stroke: '#943712',
+      fill: 'none',
+      'stroke-width': 5,
+    })
+  terrain.append(here)
+  if (mode === 'boards') terrain.append(overlay)
+  sizeMapSymbols()
+}
+function changeLayer(next) {
+  mode = next
+
+  mapButtons.forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.mode === next)),
+  )
+  setMapView(1)
+  stopList.value = ''
+  if (mapDialog.open) {
+    const place = mapped[destination.selectedIndex]
+    if (mode === 'boards') preview(redSquare)
+    else preview(place, place.doors?.[entrancePicker.selectedIndex])
+  } else redrawLayer()
+  try {
+    localStorage.setItem('forum-up-layer', mode)
+  } catch {}
+}
+for (const button of mapButtons)
+  button.onclick = () => changeLayer(button.dataset.mode)
+try {
+  const last = localStorage.getItem('forum-up-layer')
+  if (mapButtons.some((b) => !b.hidden && b.dataset.mode === last)) mode = last
+} catch {}
+mapDialog.onclose = () => {
+  mapDrag = null
+}
+$('#mapForum').onclick = () => {
+  mapDialog.close()
+  openForum(mode === 'boards' ? 'home' : mapped[destination.selectedIndex].id)
+}
+
+destination.onchange = () =>
+  selectDestination(mapped[destination.selectedIndex])
 entrancePicker.onchange = () => {
   const place = mapped[destination.selectedIndex]
-  preview(place, place.doors[entrancePicker.selectedIndex])
+  selectDestination(place, place.doors[entrancePicker.selectedIndex])
 }
 $('#travel').onclick = () => {
   const place = mapped[destination.selectedIndex]
   mapDialog.close()
   if ($('#travel').textContent === 'Return') return
+  if (mode === 'boards' && place === redSquare && forumSign) {
+    visit(redSquare)
+    player = [...forumSign.approach]
+    camera = project(player)
+    resetParty()
+    scale = 5
+    refreshCard()
+    redraw()
+    return
+  }
   const door = place.doors?.[entrancePicker.selectedIndex]
   visit(place, door ? { place, door } : null)
 }
@@ -1819,7 +3853,7 @@ $('#mapButton').onclick = () => {
     here.setAttribute('cy', point[1])
   }
   preview(
-    selected.shape ? selected : redSquare,
+    mode === 'boards' ? redSquare : selected.shape ? selected : redSquare,
     grid
       ? returnGate?.door
       : nearbyGate?.place === selected
@@ -1828,6 +3862,7 @@ $('#mapButton').onclick = () => {
   )
   if (!point) $('#mapStatus').textContent = 'Unmapped interior · Travel to'
   mapDialog.showModal()
+  changeLayer(mode)
 }
 $('#controls').onclick = () => {
   pressed.clear()
@@ -1839,12 +3874,52 @@ const lessons = await fetch('/guide.json').then((r) => r.json())
 let stops = 0,
   tour = null,
   session
+const guidePanel = $('#rowan')
+
+$('#askRowan').onclick = () => {
+  clearInput()
+  const place = localBoard()
+  const sign = landmarks.find((s) => s.place === place)
+  $('#rowanPlace').textContent = place.name
+  $('#rowanLine').textContent =
+    place === library
+      ? 'Use the library topic list for study groups. The open book in Red Square opens the full PLU forum.'
+      : lessons.find((item) => item.place === place)?.line ||
+        (sign
+          ? 'Select the ' +
+            sign.label +
+            ' sign outside to read or start a local discussion.'
+          : 'Open the local board to talk with other visitors. You can also choose a place on the map and use Auto walk.')
+  $('#rowanBoard').textContent =
+    place === library ? 'Open study board' : 'Open local board'
+  $('#rowanBoard').onclick = () => {
+    guidePanel.close()
+    openForum(place.id)
+  }
+  $('#rowanWalk').disabled =
+    !!grid && (!selected.shape || floorLayer.nav.area(player) !== 0)
+  $('#rowanWalk').textContent = $('#rowanWalk').disabled
+    ? 'Return to a mapped lobby to walk'
+    : 'Walk to the PLU forum in Red Square'
+  guidePanel.showModal()
+}
+$('#rowanMap').onclick = () => {
+  guidePanel.close()
+  $('#mapButton').click()
+}
+$('#rowanWalk').onclick = () => {
+  guidePanel.close()
+  walkToForum()
+}
+
 function stopGuide() {
+  const active = !!tour
   if (tour) {
     route = []
     pendingDoor = null
   }
   tour = null
+  if (active) redraw()
   $('#guide').hidden = true
 }
 function guideMessage(text, done = false) {
@@ -1853,7 +3928,13 @@ function guideMessage(text, done = false) {
   $('#guideLine').textContent = text
   $('#stopGuide').textContent = done ? 'Close' : 'Stop'
 }
+function walkToForum() {
+  if (!forumSign) return
+  startGuide(redSquare)
+  if (tour) tour.board = forumSign
+}
 function startGuide(destination = null, door = null) {
+  walkFailed = false
   stopGuide()
   pressed.clear()
   pendingDoor = null
@@ -1893,12 +3974,15 @@ function advanceGuide(dt) {
   if (tour.stage === 'plan') {
     const place =
       tour.destination || places.find((p) => p.name === lessons[stops].place)
-    const door = tour.door || place.doors?.[0]
+    const door = tour.door || primaryDoor(place)
     tour.place = place
-    tour.target = door?.step || place.arrival
+    tour.target = tour.board
+      ? tour.board.approach || door.spawn
+      : door?.step || place.arrival
     walk(tour.target)
-    if (!route.length) {
+    if (!route.length && distance(player, tour.target) > 0.15) {
       stopGuide()
+      walkFailed = true
       guideMessage('No connected walking route. Use Travel on the map.', true)
       return
     }
@@ -1913,7 +3997,7 @@ function advanceGuide(dt) {
   }
   const { place, destination, door } = tour
   selected = place
-  returnGate = place.doors ? { place, door: door || place.doors[0] } : null
+  returnGate = place.doors ? { place, door: door || primaryDoor(place) } : null
   history.replaceState(null, '', '#' + place.id)
   chat.visit(place)
   const picker = $('select')
@@ -1927,6 +4011,15 @@ function advanceGuide(dt) {
   nearbyGate = null
   refreshCard()
   redraw()
+  if (tour.board) {
+    stopGuide()
+    scale = Math.max(scale, 5)
+    tracking = true
+    camera = project(player)
+    redraw()
+    guideMessage('Select the open book or press B to open the PLU forum.', true)
+    return
+  }
   if (destination) {
     stopGuide()
     if (returnGate) crossDoor(returnGate)
@@ -1946,6 +4039,7 @@ $('#stopGuide').onclick = stopGuide
 $('#autoWalk').onclick = () => {
   const place = mapped[destination.selectedIndex]
   mapDialog.close()
+  if (mode === 'boards' && place === redSquare) return walkToForum()
   startGuide(place, place.doors?.[entrancePicker.selectedIndex])
 }
 for (const event of ['keydown', 'pointerdown']) {
@@ -1969,7 +4063,7 @@ for (const event of ['keydown', 'pointerdown']) {
           'arrowleft',
           'arrowright',
           'escape',
-          'e',
+          'x',
         ].includes(e.key.toLowerCase())
       )
         return
@@ -2012,6 +4106,7 @@ async function restoreTrip(state) {
     $('#angle').textContent = overhead ? 'Isometric' : 'Top view'
   }
   if (open(state.point)) {
+    resetParty()
     player = [...state.point]
     if (grid) $('#areas').selectedIndex = floorLayer.nav.area(player)
   }
@@ -2028,6 +4123,8 @@ async function restoreTrip(state) {
   redraw()
 }
 
+const walkRequest = location.hash.match(/^#walk-(\d+)$/)
+if (walkRequest) history.replaceState(null, '', location.pathname)
 const explicitPlace = location.hash ? Number(location.hash.slice(1)) : null
 onresize = resize
 resize()
@@ -2055,5 +4152,408 @@ session = setupPlay({
   places,
   resetKeys: () => pressed.clear(),
 })
+const screenKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+  n.toString(16).padStart(2, '0'),
+).join('')
+let walkFailed = false
+function controllerWalk(id) {
+  const place = mapped.find((p) => p.id === id)
+  if (!place || $('dialog[open]:not(#characterPanel)')) {
+    walkFailed = true
+    return
+  }
+  if (characterPanel.open) characterPanel.close()
+  startGuide(place, primaryDoor(place))
+  walkFailed = !tour
+}
 await session.start(explicitPlace)
+if (walkRequest) controllerWalk(Number(walkRequest[1]))
 requestAnimationFrame(animate)
+
+// Only campus movement and combat update the world. The phone mirrors the result.
+// Send the actual camera image, excluding the surrounding DOM and chat.
+const cameraPreview = document.createElement('canvas')
+let uploading = 0,
+  lastUpload = 0,
+  lastUploadedFrame = 0
+async function cameraFrame(now) {
+  if (
+    !stream ||
+    !character?.capture ||
+    uploading >= 2 ||
+    sceneFrame === lastUploadedFrame ||
+    now - lastUpload < 12
+  )
+    return
+  lastUpload = now
+  lastUploadedFrame = sceneFrame
+  if (!canvas.width || !canvas.height) return
+  // Scale the entire rendered scene, including camera pans and zoom.
+  const ratio = Math.min(1, 448 / Math.max(canvas.width, canvas.height))
+  const w = Math.max(1, Math.round(canvas.width * ratio))
+  const h = Math.max(1, Math.round(canvas.height * ratio))
+  if (cameraPreview.width !== w || cameraPreview.height !== h) {
+    cameraPreview.width = w
+    cameraPreview.height = h
+  }
+  // The canvas background is CSS. Paint it before JPEG conversion so
+  // transparent edges neither turn black nor retain an earlier frame.
+  const preview = cameraPreview.getContext('2d', {
+    willReadFrequently: true,
+    alpha: false,
+  })
+  const sky = preview.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, '#d3e4dd')
+  sky.addColorStop(1, '#eff2df')
+  preview.fillStyle = sky
+  preview.fillRect(0, 0, w, h)
+  preview.drawImage(canvas, 0, 0, w, h)
+  const source = stream,
+    owner = character.id
+  const number = new ArrayBuffer(4)
+  new DataView(number).setUint32(0, sceneFrame)
+  uploading++
+  try {
+    // Keep uploads small and bounded. A binary body avoids queuing the
+    // frame behind browser blob reads or character save requests.
+    const bytes = atob(
+      cameraPreview.toDataURL('image/jpeg', 0.77).split(',')[1],
+    )
+    if (!bytes.length || bytes.length > 130900) return
+    const payload = new Uint8Array(100 + bytes.length)
+    payload.set(new TextEncoder().encode(owner + screenKey + source))
+    payload.set(new Uint8Array(number), 96)
+    for (let i = 0; i < bytes.length; i++)
+      payload[i + 100] = bytes.charCodeAt(i)
+    await fetch('/play', {
+      method: 'POST',
+      body: attachPose(payload, playerPose),
+      headers: { 'Content-Type': 'application/octet-stream' },
+      signal: AbortSignal.timeout(500),
+    })
+  } catch {
+    // The next frame supersedes a dropped upload.
+  } finally {
+    uploading--
+  }
+}
+
+// Only the server-selected game can publish. Controller pulses also keep
+// this same world moving when a tab switch suspends requestAnimationFrame.
+let stream,
+  channel,
+  broker,
+  lastPulse = 0
+const viewers = new Map()
+const streamSurface = window.OffscreenCanvas ? new OffscreenCanvas(1, 1) : null
+function sendLatestFrame() {
+  // Several input and network events can redraw inside one display tick.
+  // Publish one distinct frame for that tick and allow two in flight.
+  if (sceneDirty) {
+    sceneDirty = false
+    sceneFrame++
+    sceneTime = performance.timeOrigin + performance.now()
+    if (stream && playerPose) sendCharacter?.publishPose(playerPose, sceneFrame, sceneTime)
+  }
+  cameraFrame(performance.now())
+  if (!viewers.size || !canvas.width || !canvas.height) return
+  const now = performance.now()
+  for (const [id, viewer] of viewers) {
+    if (now - viewer.time > 500) {
+      viewers.delete(id)
+      continue
+    }
+    if (
+      !viewer.watch ||
+      viewer.sent === sceneFrame ||
+      (viewer.previous > viewer.ack && now - viewer.posted < 85)
+    )
+      continue
+    const limit = viewer.large ? 800 : 512
+    const factor = Math.min(1, limit / Math.max(canvas.width, canvas.height))
+    const w = Math.max(1, Math.round(canvas.width * factor)),
+      h = Math.max(1, Math.round(canvas.height * factor))
+    if (streamSurface.width !== w || streamSurface.height !== h) {
+      streamSurface.width = w
+      streamSurface.height = h
+    }
+    streamSurface.getContext('2d').drawImage(canvas, 0, 0, w, h)
+    const image = streamSurface.transferToImageBitmap()
+    const message = {
+      type: 'frame',
+      stream,
+      id,
+      image,
+      frame: sceneFrame,
+      at: sceneTime,
+    }
+    try {
+      if (viewer.port) viewer.port.postMessage(message, [image])
+      else channel.postMessage(message)
+      viewer.previous = viewer.sent
+      viewer.sent = sceneFrame
+      viewer.posted = now
+    } finally {
+      image.close()
+    }
+  }
+}
+function publishCampus(next) {
+  if (stream === next) return
+  channel?.close()
+  broker?.port.close()
+  for (const viewer of viewers.values()) viewer.port?.close()
+  viewers.clear()
+  stream = next
+  if (!stream || !window.BroadcastChannel || !window.OffscreenCanvas) return
+  const source = stream
+  let lastManagerPulse = -Infinity
+  function receive(data, port) {
+    if (data?.type === 'ack' && stream === source) {
+      const viewer = viewers.get(data.id)
+      if (viewer && viewer.port === port)
+        viewer.ack = Math.max(viewer.ack, data.frame)
+      return
+    }
+    if (
+      data?.type !== 'pulse' ||
+      data.stream !== source ||
+      source !== stream ||
+      Date.now() - data.at > 200
+    )
+      return
+    if (data.resume && document.hidden) {
+      sendCharacter('resumeView')
+      return
+    }
+    const now = performance.now()
+    // One clock drives the hidden game. Let the forum take over only
+    // after the manager stops, or two visible tabs can advance extra frames.
+    if (data.id === 'profile') {
+      if (now - lastManagerPulse < 100) return
+    } else lastManagerPulse = now
+    const viewer = viewers.get(data.id) || { sent: 0, posted: 0 }
+    Object.assign(viewer, {
+      port,
+      time: now,
+      watch: data.watch,
+      large: data.large,
+      ack: Math.max(viewer.ack || 0, data.ack || 0),
+    })
+    viewers.set(data.id, viewer)
+    // A background tab has no animation clock. Never wait on an image
+    // acknowledgement to advance movement or process combat input.
+    if ((document.hidden || now - previousTime > 45) && now - lastPulse >= 8) {
+      lastPulse = now
+      advanceCampus(now)
+      session.controllerPulse(now)
+      sendCharacter.poll()
+      sendLatestFrame()
+    }
+  }
+  channel = new BroadcastChannel('campus-view-' + stream)
+  channel.onmessage = ({ data }) => receive(data, null)
+  if (window.SharedWorker) {
+    try {
+      broker = new SharedWorker('/camera-link.js', stream)
+      broker.port.onmessage = ({ ports: [port] }) => {
+        port.onmessage = ({ data }) => receive(data, port)
+        port.postMessage({ type: 'connected' })
+      }
+      broker.port.postMessage('game')
+    } catch {
+      /* BroadcastChannel remains available. */
+    }
+  }
+}
+const skillButtons = [...document.querySelectorAll('#combatSkills button')]
+for (const button of skillButtons)
+  button.onclick = () => sendCharacter(button.dataset.skill)
+const modeButton = $('#autoMode')
+modeButton.onclick = () => {
+  if (!character) return
+  modeButton.disabled = true
+  sendCharacter(
+    character.status === 'playing'
+      ? 'pause'
+      : character.status === 'manual'
+        ? 'start'
+        : 'revive',
+  )
+}
+sendCharacter = connectCharacter(
+  (next, command) => {
+    publishCampus(next.ownsScreen ? next.navigation?.stream : null)
+    if (window.frameElement?.id === 'pairedGame')
+      window.frameElement.dataset.active = String(!!next.ownsScreen)
+    if (next.order?.command === 'walk') {
+      leaveEncounter()
+      controllerWalk(next.order.target)
+    }
+    if (next.order?.command === 'stopWalk') stopGuide()
+    if (next.order?.command === 'chapel') {
+      // This refuge is fictional. Reuse a mapped interior and its normal exit.
+      stopGuide()
+      leaveEncounter()
+      if (characterPanel.open) characterPanel.close()
+      const refuge = places.find(p => p.id === 404537753)
+      visit(refuge, {place:refuge, door:primaryDoor(refuge)})
+      enter(0).then(() => {
+        if (selected === refuge && grid) guideMessage('Haven Chapel · Party restored. Press X to exit.', true)
+      })
+    }
+    const previous = character
+    character = next
+    const auto = next.status === 'playing'
+    const over = next.status === 'down'
+    // Finish the last strike against the old foe before routing to the next.
+    const landed =
+      previous?.id === next.id && next.hits > previous.hits && inReach()
+    if (
+      encounter &&
+      (over ||
+        command === 'hide' ||
+        !next.engage ||
+        encounter.targetId !== next.targetId ||
+        previous?.id !== next.id)
+    )
+      leaveEncounter()
+    if (next.engage && !encounter && !$('dialog[open]:not(#characterPanel)'))
+      beginEncounter(next.targetId)
+    modeButton.disabled = false
+    modeButton.textContent = over ? 'Recover' : auto ? 'Auto on' : 'Auto off'
+    modeButton.setAttribute('aria-pressed', String(auto))
+    $('#attack').disabled = auto || over || next.approaching
+    $('#attack').title = auto
+      ? 'Turn Auto off to attack manually'
+      : 'Attack (F)'
+    const showTarget =
+      hasPartyTarget(next) &&
+      !!encounter?.monster &&
+      encounter.targetId === next.targetId
+    $('#combatSkills').hidden = !showTarget || !next.inRange
+    for (const [index,button] of skillButtons.entries()) {
+      const skill = (next.hotbar || ['defend','dodge','skill'])[index]
+      if (button.dataset.skill !== skill) {
+        button.dataset.skill = skill
+        button.hidden = !skill
+        button.textContent = skill ? (index+1) + ' ' + ({defend:'Defend',dodge:'Dodge',skill:'Heal'})[skill] : ''
+      }
+      button.disabled =
+        !next.inRange ||
+        !next.skills[button.dataset.skill] ||
+        (button.dataset.skill === 'skill'
+          ? next.healWait > 0
+          : next.guardWait > 0)
+    }
+    $('#incoming').textContent =
+      next.incoming == null
+        ? ''
+        : next.protection
+          ? 'Protected'
+          : 'Hit in ' + (next.incoming / 1000).toFixed(1) + ' s'
+    const showResult = over
+    $('#battle').hidden = !showTarget && !showResult
+    $('#battle').classList.toggle('result', showResult)
+    $('#growth').textContent =
+      'Lv ' + level(next) + ' · ' + next.xp + ' XP · ' + next.hp + ' HP'
+    $('#partyTitle').textContent = showTarget
+      ? next.shared
+        ? 'Shared target'
+        : 'Target'
+      : 'Party'
+    const enemy = showTarget ? foe(encounter) : null
+    $('#opponent').textContent = showTarget
+      ? foes[enemy][0] + ' · ' + next.enemy + '/' + next.max + ' HP'
+      : over
+        ? 'Defeated · Recover at Haven Chapel'
+        : ''
+    const icon = $('#foeIcon')
+    if (showTarget && icon.dataset.enemy !== enemy) {
+      icon.dataset.enemy = enemy
+      icon.style.backgroundImage = enemy.startsWith('boss-')
+        ? 'url(/cast/' + enemy + '-portrait.png)'
+        : ''
+    }
+    $('#foeHealth').max = next.max
+    $('#foeHealth').value = next.enemy
+    if (
+      previous?.id === next.id &&
+      next.hits > previous.hits &&
+      !reducedMotion.matches
+    ) {
+      icon.animate(
+        [
+          { transform: 'translateX(4px)', filter: 'brightness(2)' },
+          { transform: 'none', filter: 'none' },
+        ],
+        { duration: 280 },
+      )
+    }
+    $('#battle').title = showTarget ? next.event : ''
+    if (previous?.id === next.id && next.dodges > (previous.dodges || 0))
+      perform('jump', true)
+    if (landed) perform('attack', true)
+  },
+  () => {
+    publishCampus(null)
+    modeButton.disabled = true
+    $('#battle').hidden = false
+    $('#battle').classList.add('result')
+    $('#partyTitle').textContent = 'Combat offline'
+    $('#growth').textContent = 'Combat offline'
+    $('#opponent').textContent = 'Reconnecting…'
+    character = null
+  },
+  () => {
+    const target = targetMonster()
+    return {
+      screen: screenKey,
+      pose: actions.attack.elapsed ? 'attack' : actions.jump.elapsed ? 'jump' :
+        stride ? (running ? 'run' : 'walk') : 'idle',
+      ready: inReach() ? encounter.targetId : null,
+      session: session?.sessionId(),
+      scene: sheet?.slug || 'campus',
+      position: player,
+      ally:
+        encounter?.point &&
+        companion &&
+        !companion.moving &&
+        touchesTarget(
+          companion.point,
+          encounter.point,
+          encounter.variant,
+          !!grid,
+        ) &&
+        clearSegment(companion.point, encounter.point, open)
+          ? companion.point
+          : null,
+      anchor: target
+        ? encounter?.monster === target
+          ? encounter.point
+          : patrolPoint(target, Date.now())
+        : null,
+      interrupted:
+        !!encounter &&
+        (encounter.failed ||
+          encounter.layer !== grid ||
+          encounter.path !== route ||
+          (!route.length && !inReach())),
+      paired: window !== window.top,
+      place: selected?.id,
+      inside: !!grid,
+      quarry: target?.kind,
+      monsterId: target ? monsterKey(target) : null,
+      target: tour?.destination?.id,
+      blocked: !!$('dialog[open]:not(#characterPanel)'),
+      failed: walkFailed,
+    }
+  },
+  true,
+)
+new ResizeObserver(([entry]) => {
+  $('main').style.setProperty(
+    '--toolbar-height',
+    entry.target.offsetHeight + 'px',
+  )
+}).observe($('.actions'))

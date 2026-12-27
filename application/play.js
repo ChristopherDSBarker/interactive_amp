@@ -171,8 +171,14 @@ export function setupPlay({
       restoring = false
     }
   }
-  async function poll() {
-    if (!online || polling || document.hidden) return
+  let lastControllerPoll = 0
+  function controllerPulse(time) {
+    if (time - lastControllerPoll < 350) return
+    lastControllerPoll = time
+    poll(true)
+  }
+  async function poll(fromController = false) {
+    if (!online || polling || (document.hidden && !fromController)) return
     const state = read()
     if (!state) return
     polling = true
@@ -351,5 +357,10 @@ export function setupPlay({
       poll()
     })
   }
-  return { start, peers: () => peers }
+  return {
+    start,
+    controllerPulse,
+    peers: () => peers,
+    sessionId: () => (online ? id : null),
+  }
 }

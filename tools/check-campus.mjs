@@ -70,9 +70,18 @@ if (process.argv.includes('--live')) {
     game = 'http://127.0.0.1:4181'
   const boards = await (await get(site + '/places')).json()
   assert.deepEqual(
-    boards,
+    boards.filter((b) => b.id >= 0),
     places.map(({ id, name }) => ({ id, name })),
   )
+  assert.equal(new Set(boards.map((b) => b.id)).size, boards.length)
+  for (const name of ['Education', 'Coders', 'Photography', 'Dating']) {
+    const board = boards.find((b) => b.name === name)
+    assert(board?.id < 0)
+    const response = await fetch(site + '/chat?room=' + board.id, {
+      headers: { Origin: game },
+    })
+    assert.equal(response.status, 400)
+  }
   const posts = await (await get(site + '/posts')).json()
   assert(posts.every((p) => boards.some((b) => b.id === p.place)))
   await get(game + '/')
@@ -83,7 +92,7 @@ if (process.argv.includes('--live')) {
     assert.equal((await fetch(path + '.png')).status, 404)
   }
   assert.equal((await fetch(game + '/plu-map.png')).status, 404)
-  for (const room of ['campus', ...boards.map((b) => b.id)]) {
+  for (const room of ['campus', ...places.map((b) => b.id)]) {
     const response = await fetch(site + '/chat?room=' + room, {
       headers: { Origin: game },
     })
@@ -94,7 +103,10 @@ if (process.argv.includes('--live')) {
       threads.map((t) => t.id),
       posts
         .filter(
-          (p) => p.parent === null && (room === 'campus' || room === p.place),
+          (p) =>
+            p.parent === null &&
+            p.place >= 0 &&
+            (room === 'campus' || room === p.place),
         )
         .slice(0, 3)
         .map((p) => p.id),

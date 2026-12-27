@@ -1,6 +1,6 @@
 [
-  {"place":"Red Square","line":"Start here at the center of campus. Look for gold mats at building entrances."},
-  {"place":"Anderson University Center","line":"The student center has a local board. Press F to browse study groups."},
+  {"place":"Red Square","line":"The open book on the north edge of Red Square opens the PLU forum. Press B anywhere for the same view."},
+  {"place":"Anderson University Center","line":"The student center has a local board. Press B to browse study groups."},
   {"place":"Xavier Hall","line":"Open the map and look for the gold diamond marking a mapped door."},
   {"place":"Mortvedt Library","line":"You reached the library. Open the forum to find a study partner or start a discussion."}
 ]

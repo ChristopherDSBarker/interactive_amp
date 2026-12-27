@@ -21,10 +21,17 @@ vm.runInNewContext(source, {
     return { listen() {} }
   },
 })
-async function post(data, expected = 200) {
+let client = 0
+async function post(
+  data,
+  expected = 200,
+  url = '/posts',
+  address = String(++client),
+) {
   const req = Readable.from([JSON.stringify(data)])
   Object.assign(req, {
-    url: '/posts',
+    url,
+    socket: { remoteAddress: address },
     method: 'POST',
     headers: {
       host: '127.0.0.1:4180',
@@ -76,6 +83,7 @@ async function chat(
   const req = Readable.from(body === undefined ? [] : [body])
   Object.assign(req, {
     url: '/chat?room=' + room,
+    socket: { remoteAddress: String(++client) },
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       host: '127.0.0.1:4180',
@@ -98,6 +106,21 @@ async function chat(
   if (code === 200) return JSON.parse(result)
 }
 const count = () => memory.prepare('SELECT count(*) AS n FROM posts').get().n
+const communityIds = [-10, -11, -12, -20, -21, -22, -23, -24, -25, -26, -27]
+for (const place of communityIds) {
+  const thread = await post({
+    place,
+    title: 'Interest thread',
+    body: 'Off campus',
+  })
+  assert.equal(
+    (await post({ place, body: 'Reply', parent: thread.id })).parent,
+    thread.id,
+  )
+  await post({ place: 1, body: 'Wrong school', parent: thread.id }, 400)
+  await chat(place, 'Not a place', 400)
+}
+assert((await chat('campus')).threads.every((t) => t.place >= 0))
 const before = count()
 for (const { id } of places) {
   const { threads, messages } = await chat(id, 'Test ' + id)
@@ -119,9 +142,25 @@ assert.equal(count(), before)
 console.log(
   'Temporary chat, channel separation, limits and forum links passed.',
 )
+const subject = await post({ place: 1, body: 'Review me' })
+await post({ id: subject.id }, 204, '/reports')
+await post({ id: subject.id }, 204, '/reports')
+assert.equal(memory.prepare('SELECT count(*) AS n FROM reports').get().n, 1)
+assert.equal((await chat(1)).threads[0].id, subject.id)
+memory.prepare('UPDATE reports SET hidden=1 WHERE post=?').run(subject.id)
+assert(!(await chat(1)).threads.some((t) => t.id === subject.id))
+await post({ place: 1, parent: subject.id, body: 'hidden' }, 400)
+for (let i = 0; i < 11; i++)
+  await post(
+    { place: 1, body: 'burst' },
+    i < 10 ? 200 : 429,
+    '/posts',
+    'one guest',
+  )
+console.log('Report deduplication, hidden threads and burst limits passed.')
 memory.close()
 console.log(
   'Threads, replies and board separation passed on all ' +
-    places.length +
+    (places.length + communityIds.length) +
     ' boards.',
 )

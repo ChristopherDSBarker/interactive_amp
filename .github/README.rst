@@ -1,12 +1,12 @@
-Forum Up | Campus and forum
-===========================
+Forum Up
+========
 
-Walk the isometric PLU campus, join local discussions from chat, or visit the forum independently. The earlier walking map is maintained separately on main.
+Explore a PLU-inspired campus, join discussions and control the same character from a mobile browser. This branch is a **local guest prototype**. Keep it on a trusted computer or private test network. The earlier walking map lives on main.
 
-Start on your computer
-----------------------
+Quick start
+-----------
 
-Use Node.js 22.19 and Docker with Compose. From the repository root run::
+Use Node.js 22.19 and npm. From the repository root run::
 
     npm ci
     npm run build
@@ -14,25 +14,46 @@ Use Node.js 22.19 and Docker with Compose. From the repository root run::
     npm run forum
     npm run game
 
-Open http://127.0.0.1:4181/ for the game or http://127.0.0.1:4180/ for the forum. Without Docker, run node server.mjs in a separate terminal instead of npm run forum. Stop Node with Control+C and the container with docker compose down. Avoid serving the project directory directly because it holds local databases.
+The forum command starts Docker Compose. Without Docker, run ``node server.mjs`` in a separate terminal instead of ``npm run forum``. Stop Node with Control+C and the container with ``docker compose down``. Node may print an experimental SQLite warning. Never serve the repository root with a static file server.
 
-First walk
-----------
+* **Game** — http://127.0.0.1:4181/ — open Play for the guided tour or Join session.
+* **Forum** — http://127.0.0.1:4180/ — browse 56 campus boards and 11 other communities.
+* **Team manager** — http://127.0.0.1:4181/manager.html#demo — open the game first, then compare the live camera with the forum sprite.
+* **Profile** — http://127.0.0.1:4180/#profile — edit your browser-local page and check party progress.
 
-* Open the map with M. Select Auto walk. Use WASD or the direction pad to take over. Press C to follow your player.
-* Press E to approach the entry or exit. Gold marks game doors. Public rooms are fictional examples. Use official campus directions for real trips.
-* Press F or type /forum in chat. Close the board to keep walking.
-* Open Play for a guided tour or a shared session. For trusted Wi-Fi only, start both services and run npm run game:lan. Keep invites and save codes private. This guest prototype is unsuitable for public internet hosting.
+First session
+-------------
 
-Check the running services
---------------------------
+1. Move with WASD or arrows. Hold Shift to run. Press M for the map, C to follow and X to approach a door or exit. Q and E rotate an interior.
+2. Press B for the forum or find the open book in Red Square. Choose a community, post a topic, reply and refresh. Interest boards stay separate from campus chat.
+3. Jump with Space. Select a creature or press F to attack. Set keys 1–3 in Team under Campus hotkeys. Check the two party members' health, mana and stamina.
+4. Toggle Auto in the manager. The campus runs combat in real time. It must stay connected. Watch for matching movement and experience across views. Browser suspension and network delays can interrupt playback.
+5. Collect 1 scrap per creature or 3 per boss. In Workshop, spend 3 scrap to craft a field kit. Use it for up to 25 HP per party member or sell it for 5 coins. After defeat, Recover returns the party to Haven Chapel, a fictional sanctuary in the music-center scene.
 
-In another terminal run::
+Link a phone
+------------
 
-    npm test -- --live
-    node tools/check-movement.mjs
-    node tools/check-network.mjs
+Start both services, then run ``npm run game:lan`` on trusted Wi-Fi. If prompted, supply the host's private IPv4 address after ``--``. Use the printed invite privately. Open the manager on the gateway and enter the host manager's one-time code under Link a phone. The Play menu's separate code links a trip save. Linking switches characters without merging progress. The gateway uses unencrypted HTTP. Stop it with Control+C after testing.
 
-The report opens from visuals_deliverables_design_concepts_ideas/interior-movement.html. Rebuild example rooms with node tools/build-example-rooms.mjs. Drawings, original interior geometry, posts and player saves stay outside the release.
+Host tools and data
+-------------------
 
-Outdoor data in application/campus.json © OpenStreetMap contributors (https://www.openstreetmap.org/copyright) under the Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Positions and entrances are approximate.
+Forum posts use Guest. Profile settings, bookmarks and votes are browser-local. Temporary chat clears on restart. Keep ``server/forum.sqlite``, ``server/players.sqlite`` and link codes private. Back up the databases with services stopped before changing storage.
+
+Open a discussion to report a topic or reply. Reports go to the local host. From the project root run ``node tools/review-reports.mjs list``. Replace ``list`` with ``hide ID``, ``restore ID`` or ``dismiss ID``. Refresh to see changes. Hiding a topic also hides its replies. Reports alone never remove posts. Short posting limits apply per address and may be shared by gateway users.
+
+Development and checks
+----------------------
+
+* Edit ``website/forum/Board.jsx``, ``Profile.jsx`` or ``Sprite.jsx`` for the forum and ``application/Manager.jsx`` for the controller. Run ``npm run build`` after edits.
+* Game rendering and inputs live in ``application/campus.js``. The game service uses ``application/play-service.mjs``, ``patrol.mjs`` and ``combat.js``. Restart the game after service changes. Restart the forum after changing ``server.mjs``.
+* Run ``npm test`` for isolated checks. Run ``node tools/check-movement.mjs`` for the movement report in ``visuals_deliverables_design_concepts_ideas/interior-movement.html``.
+* With both services running, use ``node tools/check-campus.mjs --live`` and ``node tools/check-network.mjs``. The gateway test runs on loopback. Check a physical phone separately.
+* Run ``node tools/build-example-rooms.mjs`` to regenerate fictional interiors. After building and staging, run ``node tools/check-release.mjs`` to compare staged interiors with the generator and check excluded files and bundles.
+
+Release limits
+--------------
+
+The 102 interiors are generated examples. Six places have no mapped outdoor location. Entrances and distances are approximate. Use official directions for real trips. Outdoor data in ``application/campus.json`` © `OpenStreetMap contributors <https://www.openstreetmap.org/copyright>`_ under the `Open Database License 1.0 <https://opendatacommons.org/licenses/odbl/1-0/>`_.
+
+The 64-guest test simulates presence. Production capacity, authenticated accounts, public profiles, public moderation, authoritative competitive movement and PvP remain open. Live map refresh, the full story, adaptive NPC dialogue, player trading and broader life skills are unfinished.

@@ -248,7 +248,7 @@ iframe {
     font-size: 17px;
     gap: 4px;
   }
-  .brand svg {
+  .brand img {
     width: 29px;
   }
   header {
@@ -365,8 +365,8 @@ header {
     serif;
   letter-spacing: -0.6px;
 }
-.brand svg {
-  filter: drop-shadow(0 0 1px #f5cf79);
+.brand img {
+  object-fit: contain;
 }
 .school {
   color: #b9cec6;
@@ -432,8 +432,7 @@ main {
 #location > div {
   flex: 1;
 }
-#location small,
-#chatBoard {
+#location small {
   color: var(--brass);
 }
 #location p {
@@ -519,7 +518,7 @@ h1 {
   color: var(--brass);
   background: #fbcd7014;
 }
-#chatBoard {
+#chat #minimize {
   margin-left: auto;
 }
 #chat #minimize {
@@ -784,8 +783,7 @@ h1 {
 }
 @media (max-width: 530px) {
   #mapButton kbd,
-  #forum svg,
-  .brand svg {
+  #forum svg {
     display: none;
   }
   nav {
@@ -974,11 +972,11 @@ h1 {
     min-height: 36px;
   }
 }
-@media (max-width: 375px) {
+@media (max-width: 460px) {
   .brand {
     font-size: 0;
   }
-  .brand svg {
+  .brand img {
     display: block;
   }
 }
@@ -1035,5 +1033,630 @@ h1 {
   #walkPad:not([hidden]) {
     right: 54px;
     top: 34%;
+  }
+}
+#askRowan span {
+  color: #ffda81;
+  margin-right: 5px;
+}
+#rowan {
+  background: #122b2a;
+  color: #fff5da;
+  border: 1px solid #b99b5c;
+  border-radius: 12px;
+}
+#rowan .heading {
+  border-color: #41635a;
+}
+#rowan h2 {
+  font: bold 21px Georgia;
+  margin: 0;
+}
+#rowan section {
+  padding: 18px;
+}
+#rowan .speech {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.speech svg {
+  flex: none;
+  width: 22%;
+}
+.speech small {
+  color: #ffda81;
+  font-weight: 700;
+}
+.speech p {
+  line-height: 1.45;
+  margin: 6px 0;
+}
+#rowan section button {
+  border: 1px solid #809c8a;
+  background: #20473f;
+  color: #fff5da;
+  justify-content: center;
+  border-radius: 6px;
+}
+#rowan section button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 7px;
+}
+#rowan #rowanBoard {
+  background: #ffda81;
+  color: #102525;
+}
+#rowan button:disabled {
+  opacity: 0.6;
+}
+#doorKey {
+  position: absolute;
+  left: 12px;
+  top: 62px;
+  background: #112f30ed;
+  color: #fff6df;
+  padding: 9px;
+  border-radius: 6px;
+  font: 600 12px/1.6 system-ui;
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .actions {
+    flex-wrap: wrap;
+  }
+  #doorKey {
+    top: 54px;
+  }
+}
+#rowan .speech p {
+  color: #ecf4eb;
+  font-size: 15px;
+}
+#rowan .heading button {
+  background: #284d47;
+  color: #fff2cb;
+}
+#doorKey {
+  left: auto;
+  right: 62px;
+  top: 65px;
+  line-height: 1.65;
+}
+#doorKey strong {
+  color: #ffe49f;
+}
+@media (max-width: 680px) {
+  #doorKey {
+    top: 55px;
+    right: 54px;
+  }
+}
+
+/* The map can be scrolled on short screens without moving the game camera. */
+#campusMap {
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+#campusMap h2 {
+  margin: 6px 0;
+  font-size: 21px;
+}
+#mapModes {
+  display: flex;
+  gap: 4px;
+  background: #0e2221;
+  padding: 6px 10px;
+}
+#mapModes button,
+#mapForum,
+.mapZoom button,
+#latestTopic {
+  background: #254744;
+  color: #fff7db;
+  min-height: 40px;
+  border-radius: 6px;
+  justify-content: center;
+}
+#mapModes button {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 14px;
+}
+#mapModes [aria-pressed='true'],
+#mapModes button:hover {
+  color: #102e2b;
+  background: #ffdb89;
+}
+#campusMap :focus-visible {
+  outline: 3px solid #68e4eb;
+  outline-offset: -3px;
+}
+#terrain {
+  height: clamp(220px, min(50dvh, 69vw), 570px);
+  touch-action: none;
+  user-select: none;
+}
+#terrain[data-mode='walk'] .footpath {
+  stroke: #1b76a1;
+  stroke-width: 4;
+}
+#terrain:is([data-mode='bus'], [data-mode='bike'], [data-mode='boards'])
+  .mapDoor {
+  display: none;
+}
+#terrain:is([data-mode='bus'], [data-mode='bike']) polygon:not(.chosen) {
+  opacity: 0.68;
+}
+#terrain .pinNumber {
+  fill: white;
+  stroke: none;
+  pointer-events: none;
+  font-size: 28px;
+}
+.mapZoom {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  display: grid;
+  gap: 2px;
+}
+.mapZoom button {
+  width: 38px;
+  padding: 0;
+  font-size: 21px;
+}
+.mapZoom button:disabled {
+  opacity: 0.6;
+}
+#layerDetail {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  background: #193532;
+  color: #d7e9df;
+}
+#layerDetail select {
+  flex: 1 1 130px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font-size: 13px;
+  color: #153633;
+  background: #ecf4eb;
+}
+#layerHint {
+  flex: 1 1 100%;
+}
+#latestTopic {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: #ffda81;
+  padding: 0 12px;
+}
+#mapForum {
+  border: 1px solid #88a99d;
+  align-self: end;
+}
+#campusMap .mapActions {
+  gap: 7px;
+  padding: 10px 14px;
+  align-items: end;
+}
+#campusMap .mapActions select {
+  width: 100%;
+  min-width: 0;
+}
+#campusMap #entrancePicker {
+  width: min(185px, 30vw);
+}
+#campusMap .mapActions button {
+  min-height: 42px;
+  padding: 0 12px;
+  justify-content: center;
+  margin: 0;
+}
+@media (max-width: 680px) {
+  #campusMap .mapActions > div {
+    flex: 1 1 100%;
+  }
+  #campusMap #entrancePicker {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  #campusMap .mapActions button {
+    flex: 1;
+    font-size: 13px;
+    padding: 0 5px;
+  }
+  #mapModes button {
+    font-size: 12px;
+  }
+  #campusMap .legend {
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+  #mapModes {
+    gap: 3px;
+    padding: 5px;
+  }
+}
+#terrain:is([data-mode='bike'], [data-mode='bus']) text {
+  cursor: default;
+}
+#terrain:is([data-mode='bike'], [data-mode='bus']) polygon.chosen {
+  fill: #234c46;
+  stroke: white;
+  stroke-width: 2;
+}
+#campusMap:has(#terrain[data-mode='bus']) #terrain,
+#campusMap:has(#terrain[data-mode='bike']) #terrain {
+  height: clamp(240px, min(59dvh, 74vw), 630px);
+}
+#campusMap #mapModes button:active {
+  transform: translateY(1px);
+}
+#terrain g path,
+#terrain g polyline,
+#terrain circle {
+  vector-effect: non-scaling-stroke;
+}
+#terrain g path {
+  stroke-width: 3.5px;
+}
+#terrain g polyline:first-child {
+  stroke-width: 5px;
+}
+#terrain g polyline:nth-child(2) {
+  stroke-width: 2.6px;
+}
+#terrain circle {
+  stroke-width: 1.7px;
+}
+#terrain .mapDoor {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--map-unit, 1));
+}
+@media (max-width: 480px) {
+  #layerDetail:has(#stopList:not([hidden])) select {
+    flex-basis: 100%;
+  }
+}
+#scaleBar {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  border: solid #193432;
+  border-width: 0 2px 3px;
+  white-space: nowrap;
+  text-align: center;
+  font: bold 12px system-ui;
+  color: #112f2b;
+  background: #fffdf0cc;
+  pointer-events: none;
+}
+#mapSource {
+  color: #ffdf98;
+}
+#team {
+  background: #ffcf70;
+  color: #173632;
+}
+#staffPanel {
+  max-height: 88dvh;
+  width: min(440px, 94vw);
+  padding: 20px;
+  background: #fffaf0;
+  color: #163936;
+  border-radius: 16px;
+}
+#staffPanel h2 {
+  margin: 0;
+  font-size: 21px;
+}
+#staffList button {
+  width: 100%;
+  text-align: left;
+  margin: 7px 0;
+  min-height: 46px;
+  padding: 10px;
+  background: #16483f;
+  color: white;
+  white-space: normal;
+}
+
+/* Keep the action buttons next to the camera tools, clear of the walking pad. */
+#skills {
+  position: absolute;
+  right: 14px;
+  top: 234px;
+  display: grid;
+  gap: 6px;
+}
+#skills button {
+  min-height: 46px;
+  min-width: 96px;
+  justify-content: space-between;
+  background: #143631;
+  color: #fff5db;
+  border: 1px solid #76978b;
+  box-shadow: 0 2px 6px #12252244;
+  gap: 7px;
+  padding: 0 9px;
+  touch-action: manipulation;
+  user-select: none;
+}
+#skills kbd {
+  font: 600 11px system-ui;
+  color: #ffda85;
+}
+#skills button:is(:active, .active) {
+  background: #ffda85;
+  color: #143631;
+}
+#skills button.active kbd {
+  color: inherit;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  #skills {
+    top: 177px;
+    right: 6px;
+  }
+  #skills button {
+    min-width: 48px;
+    justify-content: center;
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  #skills kbd {
+    display: none;
+  }
+  #walkPad:not([hidden]) {
+    right: 64px;
+  }
+}
+@media (max-height: 560px) {
+  #skills {
+    top: 56px;
+    right: 66px;
+    grid-template-columns: auto auto;
+  }
+  #skills button {
+    min-width: 52px;
+    padding: 4px;
+  }
+  #skills kbd {
+    display: none;
+  }
+}
+#battle:not([hidden]) {
+  position: absolute;
+  top: calc(var(--toolbar-height, 48px) + 20px);
+  left: 14px;
+  display: grid;
+  gap: 2px;
+  background: #102e2ee8;
+  color: #fff8de;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  pointer-events: none;
+}
+#battle b {
+  color: #ffda85;
+}
+#autoMode[aria-pressed='true'] {
+  background: #a8e8c5;
+  color: #143631;
+}
+#skills button:disabled {
+  opacity: 0.55;
+}
+#characterPanel {
+  width: min(460px, 96vw);
+  height: min(820px, 92dvh);
+  padding: 0;
+  background: #0c2426;
+  color: #fff7de;
+  border-radius: 14px;
+  border: 1px solid #587a70;
+}
+#characterPanel .heading {
+  height: 56px;
+  padding: 10px 16px;
+  justify-content: space-between;
+}
+#characterPanel h2 {
+  font-size: 18px;
+  margin: 0;
+}
+#characterPanel iframe {
+  display: block;
+  width: 100%;
+  height: calc(100% - 56px);
+  border: 0;
+}
+main:has(
+    #guide:not([hidden]),
+    #resumeTrip:not([hidden]),
+    #doorKey:not([hidden])
+  )
+  #battle {
+  display: none;
+}
+@media (max-width: 680px) {
+  #battle:not([hidden]) {
+    left: 8px;
+    top: calc(var(--toolbar-height, 85px) + 14px);
+    font-size: 12px;
+  }
+}
+#battle:not([hidden]) {
+  grid-template-columns: 38px auto;
+  column-gap: 9px;
+  align-items: center;
+}
+#foeIcon {
+  grid-row: 1/4;
+  width: 38px;
+  height: 42px;
+  border-radius: 7px;
+  background-size: cover;
+  background-position: center bottom;
+}
+#foeIcon:is([data-enemy='moss'], [data-enemy='bat']) {
+  height: 32px;
+  background: #9adeb6;
+  border-radius: 50% 50% 30% 30%;
+  display: grid;
+  place-items: center;
+}
+#foeIcon[data-enemy='bat'] {
+  background: #e68fb7;
+  clip-path: polygon(0 0, 30% 18%, 70% 18%, 100% 0, 92% 100%, 8% 100%);
+}
+#foeIcon:is([data-enemy='moss'], [data-enemy='bat']):before {
+  content: '•  •';
+  color: #112b32;
+  font-weight: 900;
+  font-size: 20px;
+  white-space: pre;
+}
+#foeHealth {
+  width: 100%;
+  height: 5px;
+  accent-color: #ffca6d;
+}
+
+#foeIcon[data-enemy='wisp'] {
+  background: #86e6fd;
+  border-radius: 60% 15% 60% 40%;
+}
+#foeIcon[data-enemy='shard'] {
+  background: #bdabff;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+#foeIcon[data-enemy='mimic'] {
+  background: linear-gradient(#ffbf6b 60%, #112b32 60% 70%, #ffbf6b 70%);
+}
+@media (max-height: 560px) {
+  .pairedCampus header,
+  .pairedCampus
+    main
+    > :is(#chat, #location, .actions, .zoom, #skills, #resumeTrip, #doorKey) {
+    display: none;
+  }
+  .pairedCampus main {
+    height: 100dvh;
+  }
+  .pairedCampus #battle:not([hidden]),
+  .pairedCampus #guide {
+    top: 6px;
+    left: 6px;
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .pairedCampus #foeIcon {
+    display: none;
+  }
+  .pairedCampus #battle:not([hidden]) {
+    grid-template-columns: auto;
+  }
+}
+
+.screenReader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#battle.result:not([hidden]) {
+  grid-template-columns: auto;
+}
+#battle.result #foeIcon,
+#battle.result #foeHealth {
+  display: none;
+}
+#partyTitle {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+#foeHealth {
+  accent-color: #ff947f;
+}
+
+#combatSkills:not([hidden]) {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px;
+  pointer-events: auto;
+}
+#incoming {
+  grid-column: 1/-1;
+  color: #ffda85;
+}
+#combatSkills button {
+  padding: 4px;
+  min-height: 32px;
+  font-size: 12px;
+}
+#combatSkills button:disabled {
+  opacity: 0.55;
+}
+#battle.result #combatSkills {
+  display: none;
+}
+#combatSkills button {
+  background: #204b45;
+  border: 1px solid #8bcbb9;
+  color: #fff8de;
+  border-radius: 6px;
+}
+#combatSkills button:enabled:hover {
+  background: #31675d;
+}
+#combatSkills button:focus-visible {
+  outline: 2px solid #ffda85;
+}
+@media (max-height: 560px) {
+  .pairedCampus #combatSkills {
+    display: none;
+  }
+  .pairedCampus #battle:not([hidden]) {
+    max-width: 45vw;
+  }
+}
+/* Keep session access available above the compact controller. */
+@media (max-height: 560px) {
+  .pairedCampus header,
+  .pairedCampus header nav {
+    display: contents;
+  }
+  .pairedCampus header > :not(nav),
+  .pairedCampus nav > :not(#playMenu) {
+    display: none;
+  }
+  .pairedCampus #playMenu {
+    position: absolute;
+    right: 8px;
+    top: 6px;
+    z-index: 5;
+  }
+  .pairedCampus #combatSkills:not([hidden]) {
+    display: none;
   }
 }

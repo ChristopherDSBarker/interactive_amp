@@ -9,11 +9,7 @@
   <body>
     <header>
       <div class="brand">
-        <svg width="35" height="37" viewBox="0 0 40 40">
-          <path fill="#164738" d="M2 11 20 2l18 9v16L20 37 2 27Z" />
-          <path fill="#ffd05e" d="m8 12 12-6 12 6-12 6Z" />
-          <path fill="white" d="m8 16 10 5v10L8 25Zm14 5 10-5v5l-10 5Z" /></svg
-        >Forum Up
+        <img src="sidiya.webp" alt="" width="38" height="38" />Forum Up
       </div>
       <span class="school">Pacific Lutheran University</span>
       <nav>
@@ -22,7 +18,7 @@
           Map <kbd>M</kbd>
         </button>
         <button id="directory"><span>☷</span> Places</button
-        ><button id="forum">
+        ><button id="forum" aria-keyshortcuts="B" title="Forum (B)">
           <svg
             width="18"
             height="18"
@@ -42,10 +38,41 @@
         aria-label="PLU isometric map. Use Places for keyboard access to destinations."
       ></canvas>
       <div class="actions">
-        <button id="overview">⌖　Full campus</button
+        <button id="team">Team</button
+        ><button id="autoMode" aria-pressed="false" disabled>Auto off</button
+        ><button id="staff">Staff</button
+        ><button id="overview">⌖　Full campus</button
         ><button id="angle" hidden>Top view</button>
-        <button id="rotate" hidden title="Rotate camera (R)">↻ Rotate</button>
-        <button id="routes" hidden aria-pressed="false">Paths</button>
+        <button id="rotateLeft" hidden title="Rotate left (Q)" aria-label="Rotate left" aria-keyshortcuts="Q">↶ Q</button>
+        <button id="rotate" hidden title="Rotate right (E or R)" aria-label="Rotate right" aria-keyshortcuts="E R">↷ E</button>
+        <button
+          id="routes"
+          aria-pressed="false"
+          title="Show entrances or indoor paths (P)"
+        >
+          Doors
+        </button>
+        <button id="askRowan" aria-keyshortcuts="G" title="Talk to Rowan (G)">
+          <span aria-hidden="true">◆</span> Rowan
+        </button>
+      </div>
+      <span id="growth" class="screenReader"></span>
+      <div id="battle" role="group" aria-label="Party" hidden>
+        <span id="foeIcon" aria-hidden="true"></span>
+        <b id="partyTitle">Party target</b>
+        <span id="opponent"></span>
+        <progress id="foeHealth" aria-label="Enemy health"></progress>
+        <div id="combatSkills" hidden>
+          <span id="incoming"></span>
+          <button data-skill="defend" aria-keyshortcuts="1">1 Defend</button>
+          <button data-skill="dodge" aria-keyshortcuts="2">2 Dodge</button>
+          <button data-skill="skill" aria-keyshortcuts="3">3 Heal</button>
+        </div>
+      </div>
+      <div id="doorKey" hidden>
+        Blue · Mapped　 Orange · Estimated<br />Wall → Step → Arrival<br /><strong
+          id="accessReport"
+        ></strong>
       </div>
       <button id="resumeTrip" hidden></button>
       <div id="guide" hidden>
@@ -69,6 +96,14 @@
           ✥
         </button>
       </div>
+      <div id="skills" role="group" aria-label="Character actions">
+        <button id="jump" aria-keyshortcuts="Space" title="Jump (Space)">
+          Jump<kbd>Space</kbd>
+        </button>
+        <button id="attack" aria-keyshortcuts="F" title="Attack (F)">
+          Attack<kbd>F</kbd>
+        </button>
+      </div>
       <div id="walkPad" role="group" aria-label="Hold to walk" hidden>
         <button data-key="w" aria-label="Walk up">↑</button>
         <button data-key="a" aria-label="Walk left">←</button>
@@ -90,13 +125,12 @@
           <button id="transfer" hidden></button>
           <p id="note"></p>
         </div>
-        <button id="enter">Enter</button>
+        <button id="enter" aria-keyshortcuts="X" title="Interact (X)">Enter</button>
       </div>
       <aside id="chat" aria-label="Game chat">
         <div class="channels">
           <button id="localChat" aria-pressed="true">Local</button>
           <button id="campusChat" aria-pressed="false">Campus</button>
-          <button id="chatBoard">Forum ↗</button>
           <button id="minimize" aria-label="Minimize chat" aria-expanded="true">
             −
           </button>
@@ -130,7 +164,7 @@
         </div>
       </aside>
       <div class="bottom">
-        <span id="hint">WASD move · E interact · M map</span
+        <span id="hint">WASD move · Shift run · X interact · M map</span
         ><button id="controls" aria-keyshortcuts="?">? Controls</button
         ><a
           href="https://www.openstreetmap.org/copyright"
@@ -140,6 +174,63 @@
         >
       </div>
     </main>
+    <dialog id="characterPanel" aria-labelledby="characterTitle">
+      <div class="heading">
+        <h2 id="characterTitle">Character &amp; phone</h2>
+        <button aria-label="Close character panel">×</button>
+      </div>
+    </dialog>
+    <dialog id="staffPanel" aria-labelledby="staffTitle">
+      <div class="heading">
+        <h2 id="staffTitle">Campus staff</h2>
+        <button aria-label="Close staff">×</button>
+      </div>
+      <p>
+        Game roles and fictional desks. Choose a building to visit its lobby.
+      </p>
+      <div id="staffList"></div>
+    </dialog>
+    <dialog id="rowan" aria-labelledby="rowanTitle">
+      <div class="heading">
+        <h2 id="rowanTitle">Rowan · Campus guide</h2>
+        <button aria-label="Close Rowan">×</button>
+      </div>
+      <section>
+        <div class="speech">
+          <svg
+            viewBox="0 0 64 64"
+            width="88"
+            height="88"
+            role="img"
+            aria-label="Rowan, a fox in a green scarf"
+          >
+            <circle cx="32" cy="32" r="31" fill="#326057" />
+            <path
+              fill="#ef9748"
+              d="M8 8 25 19H39L56 8 53 32 59 40 32 57 5 40 11 32Z"
+            />
+            <path fill="#793e31" d="M12 15 21 21 14 26ZM52 15 43 21 50 26Z" />
+            <path
+              fill="#fff2cc"
+              d="M5 40 16 36 25 40 32 35 39 40 48 36 59 40 32 56Z"
+            />
+            <path
+              fill="#152e2c"
+              d="M19 29h5v7h-5zM40 29h5v7h-5zM27 39h10l-5 6z"
+            />
+            <path fill="#0b453b" d="M15 48 32 54 49 48 46 57 32 62 18 57Z" />
+            <path fill="#ffcf61" d="m32 52 4 4-4 4-4-4Z" />
+          </svg>
+          <div>
+            <small id="rowanPlace"></small>
+            <p id="rowanLine"></p>
+          </div>
+        </div>
+        <button id="rowanBoard">Open local board</button>
+        <button id="rowanWalk">Walk to the PLU forum in Red Square</button>
+        <button id="rowanMap">Choose a destination</button>
+      </section>
+    </dialog>
     <dialog id="playPanel" aria-labelledby="playTitle">
       <div class="heading">
         <h2 id="playTitle">Play at PLU</h2>
@@ -160,7 +251,8 @@
         <h3>Explore together</h3>
         <p id="sessionInfo">Solo · Position sharing off</p>
         <p>
-          Joining shares your in-game position with other guests on this host.
+          Joining shares your position and monster fights with guests on this
+          host. Everyone who lands a recent hit earns XP.
         </p>
         <button id="multiplayer">Join session</button>
       </section>
@@ -195,18 +287,40 @@
         <h2 id="mapTitle">PLU campus map</h2>
         <button aria-label="Close map">×</button>
       </div>
+      <div id="mapModes" role="group" aria-label="Map layers">
+        <button data-mode="campus" aria-pressed="true">Campus</button>
+        <button data-mode="walk" aria-pressed="false">Walk</button>
+        <button data-mode="bike" aria-pressed="false">Bike</button>
+        <button data-mode="bus" aria-pressed="false">Transit</button>
+        <button data-mode="boards" aria-pressed="false">PLU Forum</button>
+      </div>
       <div id="atlas">
         <svg id="terrain" aria-label="Campus destinations" role="group"></svg>
-        <span id="north">↑ N</span>
+        <span id="north">↑ N</span><span id="scaleBar"></span>
+        <div class="mapZoom">
+          <button id="atlasIn" aria-label="Zoom in on map">+</button>
+          <button id="atlasOut" aria-label="Zoom out on map">−</button>
+          <button id="atlasFit" aria-label="Fit campus" title="Fit campus">
+            ⌗
+          </button>
+        </div>
       </div>
       <div class="legend">
-        <span>● You</span><span>◆ Mapped door</span><span>◇ Estimated door</span
-        ><a
+        <span>● You</span><span id="layerLegend"></span
+        ><a id="mapSource" target="_blank" rel="noopener"></a>
+        <a
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
           rel="noopener"
           >© OpenStreetMap</a
         >
+      </div>
+      <div id="layerDetail">
+        <select id="routeLine" aria-label="Bus route" hidden></select>
+        <select id="stopList" aria-label="Locate a bus stop" hidden></select>
+        <select id="boardList" aria-label="Campus sign" hidden></select>
+        <button id="latestTopic" hidden></button>
+        <span id="layerHint" role="status"></span>
       </div>
       <div class="mapActions">
         <div>
@@ -218,7 +332,8 @@
           id="entrancePicker"
           aria-label="Building entrance"
         ></select>
-        <button id="autoWalk">Auto walk</button
+        <button id="mapForum">Board</button
+        ><button id="autoWalk">Auto walk</button
         ><button id="travel">Travel</button>
       </div>
     </dialog>
@@ -230,20 +345,41 @@
       <dl>
         <dt>WASD / Arrows</dt>
         <dd>Walk and follow your character</dd>
+        <dt>Hold Shift</dt>
+        <dd>Run while moving. Release to walk.</dd>
+        <dt>Space</dt>
+        <dd>Jump in place or while walking. Walls still block movement.</dd>
+        <dt>F</dt>
+        <dd>
+          Approach the nearest monster and attack. Click a creature to choose
+          it. Enemies attack in real time. Use 1 to defend, 2 to dodge or 3 to
+          heal. Move away to disengage.
+        </dd>
+        <dt>H</dt>
+        <dd>
+          Toggle combat hitboxes. Yellow marks you, blue marks your ally and red
+          marks the enemy. Dashed rings show attack reach.
+        </dd>
         <dt>Click / Drag</dt>
         <dd>Walk to a point / pan the view</dd>
         <dt>M</dt>
-        <dd>Open or close the campus map</dd>
+        <dd>Map layers, route preview and local boards</dd>
         <dt>C</dt>
         <dd>Resume follow at player zoom</dd>
         <dt>+ / −</dt>
         <dd>Zoom in or out</dd>
-        <dt>E</dt>
+        <dt>X</dt>
         <dd>Use a gold entrance or exit</dd>
-        <dt>R / T / P</dt>
-        <dd>Rotate / top view / paths indoors</dd>
-        <dt>F</dt>
-        <dd>Open the local forum</dd>
+        <dt>G</dt>
+        <dd>Talk to Rowan, your campus guide</dd>
+        <dt>P</dt>
+        <dd>Check doors outdoors or paths indoors</dd>
+        <dt>Q / E</dt>
+        <dd>Rotate left / right indoors (R also turns right)</dd>
+        <dt>T</dt>
+        <dd>Toggle top view indoors</dd>
+        <dt>B</dt>
+        <dd>Open the PLU forum</dd>
         <dt>Enter or /</dt>
         <dd>Chat / start a command</dd>
         <dt>Esc</dt>

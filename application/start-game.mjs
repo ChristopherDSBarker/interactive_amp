@@ -6,11 +6,36 @@ const campus = JSON.parse(readFileSync('application/campus.json'))
 const play = createPlayService(campus)
 const files = new Set([
   'index.html',
+  'sidiya.webp',
   'campus.js',
+  'monsters.js',
+  'combat-space.js',
   'campus.css',
   'campus.json',
   'chat.js',
   'play.js',
+  'staff.js',
+  'character.js',
+  'camera-link.js',
+  'camera-pose.js',
+  'profile-bridge.html',
+  'profile-bridge.js',
+  'manager.html',
+  'together.html',
+  'manager.js',
+  'manager.css',
+  ...[
+    'player',
+    'partner',
+    'boss-1',
+    'boss-2',
+    'boss-3',
+    'boss-4',
+    'boss-5',
+  ].flatMap((name) => [
+    'cast/' + name + '.png',
+    'cast/' + name + '-portrait.png',
+  ]),
 ])
 for (const p of campus.places)
   for (const sheet of p.sheets) files.add('plan-sheets/' + sheet.slug + '.json')
@@ -36,6 +61,8 @@ createServer((req, res) => {
     'Content-Type',
     {
       html: 'text/html',
+      webp: 'image/webp',
+      png: 'image/png',
       js: 'text/javascript',
       css: 'text/css',
       json: 'application/json',

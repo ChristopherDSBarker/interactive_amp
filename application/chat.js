@@ -68,6 +68,10 @@ export function setupChat(openForum, pauseWalking) {
           signal: AbortSignal.timeout(5000),
         },
       )
+      if (response.status === 429 && token === revision) {
+        find('chatStatus').textContent = 'Wait 10 seconds · Draft kept'
+        return
+      }
       if (!response.ok) throw Error()
       const data = await response.json()
       if (body) drafts.delete(room)
@@ -139,7 +143,6 @@ export function setupChat(openForum, pauseWalking) {
     find('minimize').blur()
     refresh()
   }
-  find('chatBoard').onclick = () => openForum(board())
   find('localChat').onclick = () => {
     collapse(false)
     change(false)
