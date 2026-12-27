@@ -232,6 +232,38 @@ function drawTree(tree) {
       )
     }
 }
+// Roof colours hint at building use. Gold edging identifies the selection.
+function roofColor(name) {
+  if (/Residence Hall|House/.test(name)) return '#bd6544'
+  if (/Gymnasium|Pool|Auditorium/.test(name)) return '#788953'
+  if (/Arts|Music|Library/.test(name)) return '#427777'
+  return '#748990'
+}
+// Anchor seams to the surface so they stay still while the camera follows.
+function surfaceDetail(outline, plaza = false) {
+  if (scale < 2.4) return
+  const [[left, right], [top, bottom]] = bounds(outline)
+  if (right < 0 || bottom < 0 || left > width || top > height) return
+  ctx.save()
+  ctx.clip(path(outline))
+  const spacing = (plaza ? 2.2 : 1.45) * scale
+  const span = right - left
+  for (const slope of plaza ? [-0.5, 0.5] : [0.5]) {
+    const seams = new Path2D()
+    for (let y = top - span / 2; y < bottom + span / 2; y += spacing) {
+      seams.moveTo(left, y)
+      seams.lineTo(right, y + span * slope)
+    }
+    ctx.strokeStyle = plaza ? '#70362852' : '#102e3538'
+    ctx.lineWidth = Math.min(2, scale * 0.13)
+    ctx.stroke(seams)
+    ctx.translate(0, ctx.lineWidth)
+    ctx.strokeStyle = '#fff5cf40'
+    ctx.stroke(seams)
+    ctx.translate(0, -ctx.lineWidth)
+  }
+  ctx.restore()
+}
 function building(p) {
   const base = p.shape.map(screen),
     h = p.height * scale * 1.45
@@ -282,26 +314,38 @@ function building(p) {
           )
         )
           continue
+        const arch = scale >= 3 && level === 0
+        const pane = arch
+          ? [
+              at(0.2, 1.3),
+              at(0.77, 1.3),
+              at(0.77, 3.55),
+              at(0.69, 4),
+              at(0.49, 4.25),
+              at(0.28, 4),
+              at(0.2, 3.55),
+            ]
+          : [at(0.2, 1.3), at(0.77, 1.3), at(0.77, 4.2), at(0.2, 4.2)]
         polygon(
-          [at(0.2, 1.3), at(0.77, 1.3), at(0.77, 4.2), at(0.2, 4.2)],
+          pane,
           light ? '#436b6d' : '#304c51',
+          scale >= 3 ? '#593e31' : null,
+          0.16 * scale,
         )
+        if (scale >= 3) {
+          line([at(0.49, 1.3), at(0.49, 4.15)], '#b6d4ca', scale * 0.13)
+          line([at(0.2, 3.25), at(0.77, 3.25)], '#b6d4ca', scale * 0.13)
+        }
         line([at(0.15, 1.3), at(0.82, 1.3)], '#ffe2ac', scale * 0.5)
       }
   }
-  const color = chosen
-    ? '#ffda76'
-    : p.id % 3 === 0
-      ? '#75988b'
-      : p.id % 3 === 1
-        ? '#64867e'
-        : '#dfccab'
   polygon(
     roof,
-    color,
-    chosen ? '#fff5b5' : '#fff1ce',
-    Math.min(3, scale * 0.85),
+    roofColor(p.name),
+    chosen ? '#ffdc76' : '#fff1ce',
+    chosen ? Math.max(2, Math.min(5, scale)) : Math.min(3, scale * 0.85),
   )
+  surfaceDetail(roof)
   const hit = new Path2D(path(roof))
   for (const { a, b, topA, topB } of sides)
     hit.addPath(path([a, b, topB, topA, a]))
@@ -332,12 +376,14 @@ function outside() {
     )
   for (const p of mapped.filter((p) => !p.height)) {
     const plaza = p === redSquare || p.id === 0
+    const outline = p.shape.map(screen)
     polygon(
-      p.shape.map(screen),
+      outline,
       plaza ? '#cd8060' : '#82b076',
       p === selected ? '#ffd858' : '#f4edd1',
       p === selected ? 3 : 1,
     )
+    if (plaza) surfaceDetail(outline, true)
   }
   ctx.restore()
   for (const item of scenery) item.size ? drawTree(item) : building(item)
